@@ -675,15 +675,21 @@ def test_alerts_notifications_first_blood_and_admin_broadcast(client, db_session
 def test_audio_playlist_and_range_streaming(client, tmp_path, monkeypatch):
     music_dir = tmp_path / "music"
     music_dir.mkdir(parents=True, exist_ok=True)
-    sample = music_dir / "cyber_track.mp3"
-    sample.write_bytes(b"ID3" + b"\x00" * 1024)
+    for idx in [10, 2, 1, 5, 3, 4]:
+        (music_dir / f"Track - Part {idx}.mp3").write_bytes(b"ID3" + b"\x00" * 1024)
     monkeypatch.setattr(settings, "MUSIC_DIR", str(music_dir))
 
     pl = client.get("/api/audio/playlist")
     assert pl.status_code == 200
     tracks = pl.json()["tracks"]
-    assert len(tracks) == 1
-    assert tracks[0]["name"] == "cyber_track"
+    assert [t["name"] for t in tracks] == [
+        "Track - Part 1",
+        "Track - Part 2",
+        "Track - Part 3",
+        "Track - Part 4",
+        "Track - Part 5",
+        "Track - Part 10",
+    ]
 
     # Range streaming returns 206 Partial Content
     stream = client.get(tracks[0]["url"], headers={"Range": "bytes=0-15"})

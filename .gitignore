@@ -17,15 +17,10 @@ venv/
 *.sqlite
 *.sqlite3
 
-# Runtime Uploads & Large Audio (>100MB MP3 incompatible with standard GitHub push)
+# Runtime Uploads & Full Unsplit Audio Backup (>100MB MP3 unsupported by standard GitHub)
 uploads/*
 !uploads/.gitkeep
-music/*.mp3
-music/*.wav
-music/*.ogg
-music/*.m4a
-music/*.flac
-!music/.gitkeep
+music/_full_backup/
 
 # OS / Editor
 .DS_Store

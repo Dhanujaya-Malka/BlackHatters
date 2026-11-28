@@ -22,8 +22,12 @@
   const KEY_MUTED = "bh_audio_muted";
 
   const audio = new Audio();
-  audio.preload = "metadata";
+  audio.preload = "auto";
   audio.volume = 0.35;
+
+  const prefetcher = new Audio();
+  prefetcher.preload = "auto";
+  let prefetchedUrl = "";
 
   let tracks = [];
   let trackIdx = Number(localStorage.getItem(KEY_TRACK) || 0);
@@ -92,6 +96,13 @@
     if (now - lastSaved > 2000) {
       lastSaved = now;
       saveState();
+      if (tracks.length > 1 && audio.duration > 0 && audio.currentTime / audio.duration >= 0.7) {
+        const nextUrl = tracks[(trackIdx + 1) % tracks.length].url;
+        if (prefetchedUrl !== nextUrl) {
+          prefetchedUrl = nextUrl;
+          prefetcher.src = nextUrl;
+        }
+      }
     }
   });
   window.addEventListener("pagehide", saveState);
@@ -102,7 +113,12 @@
   audio.addEventListener("ended", () => {
     if (tracks.length === 0) return;
     trackIdx = (trackIdx + 1) % tracks.length;
-    localStorage.setItem(KEY_TIME, "0");
+    try {
+      localStorage.setItem(KEY_TRACK, String(trackIdx));
+      localStorage.setItem(KEY_TIME, "0");
+    } catch {
+      // Ignore storage errors
+    }
     loadTrack(trackIdx, true);
   });
 
@@ -138,10 +154,21 @@
     const tr = tracks[trackIdx];
     audio.loop = tracks.length === 1;
     audio.src = tr.url;
+    prefetchedUrl = "";
+    try {
+      localStorage.setItem(KEY_TRACK, String(trackIdx));
+    } catch {
+      // Ignore storage errors
+    }
     updateMediaSession();
     updateUI();
 
     const resumeTime = Number(localStorage.getItem(KEY_TIME) || 0);
+    if (resumeTime <= 0 && autoStart) {
+      attemptPlay();
+      return;
+    }
+
     audio.addEventListener(
       "loadedmetadata",
       () => {

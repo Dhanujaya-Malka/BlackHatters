@@ -8,6 +8,6 @@ __pycache__
 .env
 .pytest_cache
 tests
-music
+music/_full_backup
 uploads/*
 !uploads/.gitkeep

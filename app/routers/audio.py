@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import List
 
@@ -11,12 +12,17 @@ router = APIRouter()
 ALLOWED_AUDIO_EXTS = {".mp3", ".ogg", ".wav", ".m4a", ".flac"}
 
 
+def _natural_sort_key(name: str):
+    """Sort filenames in human/numeric order so Part 1..Part 5..Part 10 play sequentially."""
+    return [(0, int(tok)) if tok.isdigit() else (1, tok) for tok in re.split(r"(\d+)", name.lower())]
+
+
 def _get_music_files() -> List[Path]:
     music_dir = Path(settings.MUSIC_DIR).resolve()
     if not music_dir.is_dir():
         return []
     return [
-        p for p in sorted(music_dir.iterdir(), key=lambda x: x.name.lower())
+        p for p in sorted(music_dir.iterdir(), key=lambda x: _natural_sort_key(x.name))
         if p.is_file() and p.suffix.lower() in ALLOWED_AUDIO_EXTS
     ]
 
