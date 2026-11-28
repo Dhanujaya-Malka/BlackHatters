@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block page_id %}threats{% endblock %}
+{% block title %}Threats &amp; Rules{% endblock %}
+
+{% block content %}
+<div class="arena-shell">
+  <div class="arena-header">
+    <div>
+      <div class="section-tag" style="color: var(--red);">// THREAT INTELLIGENCE &amp; RULES OF ENGAGEMENT</div>
+      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">THREATS &amp; WARNINGS</h1>
+    </div>
+
+    <div class="arena-stats">
+      <div class="stat-chip">
+        UNRESOLVED THREATS:
+        <strong style="color: {{ 'var(--red)' if unresolved_count > 0 else 'var(--green)' }};">{{ unresolved_count }}</strong>
+      </div>
+      <div class="stat-chip">
+        ACTIVE SESSIONS:
+        <strong style="color: var(--white);">{{ active_sessions | length }}</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Official CTF Rules of Engagement -->
+  <div class="panel" style="margin-bottom: 24px;">
+    <div class="section-tag" style="color: var(--green); margin-bottom: 12px;">// OFFICIAL CTF RULES OF ENGAGEMENT</div>
+    <div class="feed-list" style="gap: 10px;">
+      {% for rule in rules_text.splitlines() %}
+        {% if rule.strip() %}
+          <div class="feed-card sev-green" style="padding: 12px 16px;">
+            <p style="color: #ffffff; margin: 0; font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.55;">{{ rule.strip() }}</p>
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Security Threats & Automated Warnings -->
+  <div style="margin-bottom: 28px;">
+    <div class="section-tag" style="color: var(--red); margin-bottom: 12px;">
+      // {{ 'LIVE SECURITY THREATS MONITOR' if current_user.role == 'admin' else 'YOUR SECURITY WARNINGS' }}
+    </div>
+
+    {% if threats %}
+      <div class="feed-list">
+        {% for t in threats %}
+          <div class="feed-card {{ 'sev-red unread' if not t.is_resolved else 'sev-green' }}">
+            <div class="feed-meta">
+              <span>
+                {% if not t.is_resolved %}
+                  <span class="status-badge status-err">ACTIVE THREAT</span>
+                {% else %}
+                  <span class="status-badge status-ok">RESOLVED</span>
+                {% endif %}
+                <span class="status-badge status-white">{{ t.threat_type }}</span>
+                {% if t.user %}
+                  <span class="status-badge status-white">{{ t.user.username }}</span>
+                {% endif %}
+              </span>
+              <span>{{ t.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}</span>
+            </div>
+
+            <h3>{{ t.title }}</h3>
+            <p>{{ t.details }}</p>
+
+            <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--dim);">
+                IP: {{ t.ip_address or 'unknown' }}
+                {% if t.user_agent %}
+                  &nbsp;|&nbsp; CLIENT: {{ t.user_agent[:80] }}
+                {% endif %}
+              </div>
+
+              {% if current_user.role == 'admin' %}
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                  {% if not t.is_resolved %}
+                    <button type="button" class="btn btn-primary btn-sm" data-resolve-threat="{{ t.id }}">Resolve</button>
+                  {% endif %}
+                  {% if t.user and t.user.role != 'admin' and not t.user.is_banned %}
+                    <button type="button" class="btn btn-danger btn-sm" data-ban-user="{{ t.user.id }}">Suspend {{ t.user.username }}</button>
+                  {% endif %}
+                  <button type="button" class="btn btn-secondary btn-sm" data-del-threat="{{ t.id }}">Delete</button>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="panel">
+        <div class="section-tag" style="color: var(--green);">// PERIMETER CLEAN</div>
+        <p style="color: var(--muted);">
+          No automated AI agents, dual-device logins, or rule violations recorded.
+        </p>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Active Session Tracking Table -->
+  <div class="panel">
+    <div class="section-tag" style="margin-bottom: 12px;">
+      // {{ 'ACTIVE OPERATOR SESSIONS (CONCURRENT LOGIN GUARD)' if current_user.role == 'admin' else 'YOUR ACTIVE SESSIONS' }}
+    </div>
+    {% if active_sessions %}
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>OPERATOR</th>
+              <th>IP ADDRESS</th>
+              <th>CLIENT / USER-AGENT</th>
+              <th>LAST ACTIVE (UTC)</th>
+              {% if current_user.role == 'admin' %}
+                <th>ACTION</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in active_sessions %}
+              <tr>
+                <td><strong>{{ s.user.username if s.user else s.user_id }}</strong></td>
+                <td style="font-family: var(--font-mono); font-size: 0.78rem;">{{ s.ip_address or '—' }}</td>
+                <td style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted);">{{ (s.user_agent or '—')[:64] }}</td>
+                <td style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--dim);">{{ s.last_seen_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                {% if current_user.role == 'admin' %}
+                  <td>
+                    <button type="button" class="btn btn-danger btn-sm" data-revoke-session="{{ s.id }}">Revoke</button>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="color: var(--muted); font-size: 0.88rem;">No active sessions tracked.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/threats.js"></script>
+{% endblock %}

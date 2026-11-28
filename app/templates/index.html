@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block page_id %}landing{% endblock %}
+{% block title %}Cybersecurity{% endblock %}
+
+{% block boot %}
+<div id="boot">
+  <div class="boot-d1">&gt; initializing BLACK_HATTERS kernel...</div>
+  <div class="boot-d2">&gt; loading threat intelligence modules... [OK]</div>
+  <div class="boot-d3">&gt; firewall online... [OK]</div>
+  <div class="boot-d4">&gt; access granted.</div>
+  <div class="bar"><i></i></div>
+</div>
+{% endblock %}
+
+{% block content %}
+  <!-- Hero Section -->
+  <section class="hero">
+    <div class="badge" id="stealth-badge"><div class="pulse-dot"></div>System Active // Security Collective</div>
+    <h1 class="glitch" id="glitch" data-text="DEFEND THE&#10;DIGITAL&#10;FRONTIER.">DEFEND THE<br />DIGITAL<br />FRONTIER.</h1>
+    <p>Offensive security research, penetration testing, and next-gen threat intelligence. We break systems to make them unbreakable.</p>
+    <div class="typed" id="typed"></div>
+    <div class="cta-group">
+      <a href="{{ '/challenges' if current_user else '#operations' }}" class="btn btn-primary">Explore Operations</a>
+      <a href="#terminal" class="btn btn-secondary">Launch Terminal</a>
+    </div>
+    <div class="scroll-hint"><div class="scroll-line"></div>Scroll to explore</div>
+  </section>
+
+  <!-- Live Telemetry Ticker -->
+  <div class="ticker" aria-hidden="true">
+    <div class="ticker-track" id="ticker"></div>
+  </div>
+
+  <!-- About Section -->
+  <section id="about" class="cyber-section reveal">
+    <div class="section-tag">// 01. WHO WE ARE</div>
+    <h2 class="section-title">THE BLACK HATTERS COLLECTIVE</h2>
+    <div class="about-grid">
+      <div class="image-frame"><img src="/static/img/logo-banner.png" alt="Black Hatters Cybersecurity" /></div>
+      <div class="about-text">
+        <p>We are a dedicated cybersecurity group focused on ethical hacking, CTF competitions, network defense, and real-world vulnerability discovery. Our mission is to push technical boundaries and build resilient digital ecosystems.</p>
+        <div class="stats-row">
+          <div><div class="stat-num" data-count="24" data-suffix="/7">0</div><div class="stat-label">Threat Focus</div></div>
+          <div><div class="stat-num" data-count="50" data-suffix="+">0</div><div class="stat-label">Labs &amp; CTFs</div></div>
+          <div><div class="stat-num" data-count="100" data-suffix="%">0</div><div class="stat-label">Ethical Ops</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Scroll Showcase Gallery -->
+  <section id="gallery" class="cyber-section reveal">
+    <div class="section-tag">// THE UNDERGROUND</div>
+    <h2 class="section-title">BEHIND THE SCREEN</h2>
+    <div class="shots">
+      <figure class="shot wide">
+        <img src="/static/img/blakhatz.jpg" alt="Hooded hacker in front of a world map made of binary code" loading="lazy" />
+        <figcaption><b>Every system has a weak point.</b><span>We find it first.</span></figcaption>
+      </figure>
+      <div class="shot-row">
+        <figure class="shot">
+          <img src="/static/img/hacker-hero.png" alt="Hooded figure working at a laptop in the dark" loading="lazy" />
+          <figcaption><b>Silent. Focused. Ethical.</b><span>Late-night research, daytime defense.</span></figcaption>
+        </figure>
+        <div class="shot-note">
+          <div class="section-tag">// OUR CODE</div>
+          <h3>Hack to protect.</h3>
+          <p>Every test is authorized, every finding is reported, and every lesson is shared with the community.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Operations -->
+  <section id="operations" class="cyber-section reveal">
+    <div class="section-tag">// 02. CAPABILITIES</div>
+    <h2 class="section-title">CORE OPERATIONS</h2>
+    <div class="cards-grid">
+      <div class="card"><div class="card-num">01 // OFFENSIVE</div><h3>Penetration Testing</h3><p>Simulated real-world cyberattacks on web apps, APIs, and network infrastructure to uncover critical flaws before adversaries do.</p></div>
+      <div class="card"><div class="card-num">02 // COMPETITIVE</div><h3>CTF &amp; Red Teaming</h3><p>Active participation in Capture The Flag challenges covering cryptography, reverse engineering, binary exploitation, and forensics.</p></div>
+      <div class="card"><div class="card-num">03 // DEFENSE</div><h3>Server Hardening</h3><p>Securing Linux servers, cloud deployments, and tunneling architectures against unauthorized access and DDoS vectors.</p></div>
+    </div>
+  </section>
+
+  <!-- Interactive Terminal -->
+  <section id="terminal" class="cyber-section reveal">
+    <div class="section-tag">// 03. ACCESS CONSOLE</div>
+    <h2 class="section-title">INTERACTIVE TERMINAL</h2>
+    <div class="terminal-box" id="terminal-box">
+      <div class="terminal-header">
+        <div class="dot red"></div><div class="dot yellow"></div><div class="dot green"></div>
+        <div class="terminal-title">root@blackhatters:~</div>
+      </div>
+      <div class="terminal-body" id="term-output">
+        <div>Welcome to Black Hatters OS v2.6. Type <span style="color:#fff">help</span> to see available commands.</div>
+        <div class="term-input-row">
+          <span class="prompt">root@blackhatters:~$</span>
+          <input type="text" id="term-input" autocomplete="off" spellcheck="false" placeholder="type 'help'..." />
+        </div>
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/landing.js"></script>
+{% endblock %}

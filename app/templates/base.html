@@ -1,0 +1,165 @@
+{% set is_home = (request.url.path == "/") %}
+{% set show_sidebar = (current_user is not none) and (not is_home) and (request.url.path != hidden_login_path|default('/gate')) %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token | default('') }}" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22none%22%3E%3Cpolygon%20points%3D%2232%2C3%2058%2C18%2058%2C46%2032%2C61%206%2C46%206%2C18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%20fill%3D%22%23050507%22/%3E%3Cpath%20d%3D%22M22%2035L24%2024Q27%2017%2032%2020Q37%2017%2040%2024L42%2035Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M12%2038Q32%2047%2052%2038Q52%2033%2042%2034.5L22%2034.5Q12%2033%2012%2038Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M22.4%2031H41.6L42%2034.5H22Z%22%20fill%3D%22%23050507%22/%3E%3C/svg%3E" />
+  <title>{% block title %}{{ title | default("BLACK HATTERS") }}{% endblock %} | BLACK HATTERS</title>
+  <link rel="stylesheet" href="/static/css/cyber.css" />
+  {% block head %}{% endblock %}
+</head>
+<body
+  class="{{ 'has-sidebar' if show_sidebar else 'landing-guest' }}"
+  data-page="{% block page_id %}inner{% endblock %}"
+  data-gate-path="{{ hidden_login_path | default('/gate') }}"
+  data-authenticated="{{ '1' if current_user else '0' }}"
+>
+  <!-- Reusable Animated SVG Brand Emblem -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="logo" viewBox="0 0 64 64" fill="none">
+      <polygon class="hex" points="32,3 58,18 58,46 32,61 6,46 6,18" stroke="#fff" stroke-width="2" stroke-linejoin="round" fill="rgba(255,255,255,.06)"/>
+      <path d="M6 32H12M52 32H58" stroke="#a1a1aa" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="12" cy="32" r="1.6" fill="#a1a1aa"/>
+      <circle cx="52" cy="32" r="1.6" fill="#a1a1aa"/>
+      <path d="M22 35L24 24Q27 17 32 20Q37 17 40 24L42 35Z" fill="#fff"/>
+      <path d="M12 38Q32 47 52 38Q52 33 42 34.5L22 34.5Q12 33 12 38Z" fill="#fff"/>
+      <path d="M22.4 31H41.6L42 34.5H22Z" fill="#050507"/>
+      <path d="M25 41Q32 45 39 41L38 47Q32 50 26 47Z" fill="#050507" opacity=".9"/>
+      <g class="eye" fill="#fff">
+        <rect x="27.5" y="43.2" width="3" height="1.4" rx=".7"/>
+        <rect x="33.5" y="43.2" width="3" height="1.4" rx=".7"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <div class="progress" id="progress"></div>
+  {% block boot %}{% endblock %}
+
+  <!-- Cyber Atmosphere Layers -->
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="aurora a" aria-hidden="true"></div>
+  <div class="aurora b" aria-hidden="true"></div>
+  <canvas id="cyber-canvas" aria-hidden="true"></canvas>
+  <div class="cursor-glow" id="glow" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- Clean Top Navbar (No audio bar clutter) -->
+  <nav class="navbar" id="top-navbar">
+    <a href="/" class="brand" id="brand-logo">
+      <svg class="logo-svg" role="img" aria-label="Black Hatters logo"><use href="#logo"/></svg>
+      BLACK <span>HATTERS</span>
+    </a>
+
+    <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle Menu">[ MENU ]</button>
+
+    {% if show_sidebar %}
+      <div class="nav-right">
+        <div class="nav-operator-chip">
+          <span class="pulse-dot"></span>
+          <span>{{ current_user.username }}</span>
+        </div>
+      </div>
+    {% else %}
+      <div id="nav-right" class="nav-right">
+        <ul class="nav-links">
+          <li><a href="/#about">Identity</a></li>
+          <li><a href="/#gallery">Gallery</a></li>
+          <li><a href="/#operations">Operations</a></li>
+          <li><a href="/#terminal">Terminal</a></li>
+        </ul>
+      </div>
+    {% endif %}
+  </nav>
+
+  {% if show_sidebar %}
+  <!-- Left Vertical Sidebar Navigation (Shown on Arena Pages only, NOT on Home Page) -->
+  <aside class="sidebar" id="left-sidebar">
+    <div>
+      <div class="sidebar-label">// NAVIGATION</div>
+      <nav class="sidebar-nav" aria-label="CTF Sidebar">
+        <a href="/challenges" class="side-link">
+          <span>Challenges</span>
+        </a>
+        <a href="/scoreboard" class="side-link">
+          <span>Scoreboard</span>
+        </a>
+        <a href="/alerts" class="side-link">
+          <span>Alerts</span>
+          <span id="badge-alerts" class="side-badge side-badge-red side-badge-empty">0</span>
+        </a>
+        <a href="/notifications" class="side-link">
+          <span>Notifications</span>
+          <span id="badge-notifs" class="side-badge side-badge-green side-badge-empty">0</span>
+        </a>
+        <a href="/threats" class="side-link">
+          <span>Threats</span>
+          <span id="badge-threats" class="side-badge side-badge-red side-badge-empty">0</span>
+        </a>
+        <a href="/#terminal" class="side-link">
+          <span>Terminal</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="sidebar-label" style="padding-bottom: 4px;">// OPERATOR</div>
+      <a href="/profile" class="side-link">
+        <span>{{ current_user.username }}</span>
+      </a>
+      {% if current_user.role == 'admin' %}
+        <a href="/admin" class="side-link side-admin">
+          <span>Admin</span>
+        </a>
+      {% endif %}
+      <button type="button" id="btn-logout" class="side-link side-logout">
+        <span>Logout</span>
+      </button>
+    </div>
+  </aside>
+  {% endif %}
+
+  <!-- Minimalist Sound Control Bar (Play/Pause + 1-Click Mute, uninterrupted across pages) -->
+  <div id="audio-hud" class="audio-hud hidden" role="region" aria-label="Music Control">
+    <button type="button" id="audio-toggle" class="audio-icon-btn" title="Play / Pause Music">
+      <span class="audio-dot"></span>
+      <svg id="icon-play" class="audio-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M8 5v14l11-7z"/>
+      </svg>
+      <svg id="icon-pause" class="audio-svg hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+      </svg>
+    </button>
+
+    <button type="button" id="audio-mute" class="audio-icon-btn" title="Sound On / Off (M)">
+      <svg id="icon-vol-on" class="audio-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+      </svg>
+      <svg id="icon-vol-off" class="audio-svg hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color: var(--red);">
+        <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Live Toast Alerts & Notifications Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <!-- Main Content -->
+  <main class="page-content" id="page-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="cyber-footer" id="cyber-footer">
+    <svg class="logo-svg foot-logo" aria-hidden="true"><use href="#logo"/></svg><br />
+    &copy; 2026 BLACK HATTERS CYBERSECURITY. ALL RIGHTS RESERVED.
+  </footer>
+
+  <script src="/static/js/core.js"></script>
+  <script src="/static/js/audio-player.js"></script>
+  <div id="page-scripts">
+    {% block scripts %}{% endblock %}
+  </div>
+</body>
+</html>

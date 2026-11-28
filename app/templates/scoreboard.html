@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block page_id %}scoreboard{% endblock %}
+{% block title %}Live Scoreboard{% endblock %}
+
+{% block content %}
+<div class="arena-shell">
+  <div class="arena-header">
+    <div>
+      <div class="section-tag">// 02. LIVE RANKINGS</div>
+      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">TOP CHALLENGERS</h1>
+    </div>
+
+    <div class="arena-stats">
+      <div class="stat-chip">MODE: <strong>{{ config.user_mode | upper }}</strong></div>
+      <div class="stat-chip" id="live-status" style="color: var(--green);">LIVE STREAM // CONNECTING</div>
+    </div>
+  </div>
+
+  <div class="panel {% if not payload.is_frozen %}hidden{% endif %}" id="freeze-banner" style="margin-bottom: 24px; border-color: rgba(239,68,68,.55);">
+    <div class="msg err" style="margin-top:0;">
+      SCOREBOARD FROZEN :: Displayed rankings are locked at the freeze checkpoint. Submissions still count behind the scenes.
+    </div>
+  </div>
+
+  <!-- Rank Graph Over Time -->
+  <div class="panel chart-panel">
+    <div class="section-tag" style="margin-bottom: 10px;">// SCORE PROGRESSION OVER TIME (TOP 8)</div>
+    <canvas id="rank-chart"></canvas>
+    <div class="chart-legend" id="chart-legend"></div>
+  </div>
+
+  <!-- Leaderboard Table -->
+  <div class="panel">
+    <div class="board-wrap">
+      <table class="board">
+        <thead>
+          <tr>
+            <th>RANK</th>
+            <th>{{ 'TEAM' if config.user_mode == 'teams' else 'CALLSIGN' }}</th>
+            <th>SOLVES</th>
+            <th>HINT COST</th>
+            <th>LAST SOLVE (UTC)</th>
+            <th>SCORE</th>
+          </tr>
+        </thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script id="scoreboard-seed" type="application/json">{{ payload | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/scoreboard.js"></script>
+{% endblock %}

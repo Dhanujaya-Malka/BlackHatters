@@ -1,0 +1,43 @@
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from app.database import Base
+from app.models.user import utcnow
+
+
+class CTFConfig(Base):
+    """Singleton configuration row for CTF timer, scoreboard freeze, mode, and AI hint limits."""
+    __tablename__ = "ctf_config"
+
+    id = Column(Integer, primary_key=True, default=1)
+    title = Column(String(100), default="BlackHatters CTF", nullable=False)
+    user_mode = Column(String(20), default="users", nullable=False)  # "users" or "teams"
+
+    start_time = Column(DateTime, nullable=True)
+    end_time = Column(DateTime, nullable=True)
+    is_paused = Column(Boolean, default=False, nullable=False)
+    is_frozen = Column(Boolean, default=False, nullable=False)
+    frozen_at = Column(DateTime, nullable=True)
+
+    ai_hints_enabled = Column(Boolean, default=False, nullable=False)
+    ai_hint_cost = Column(Integer, default=5, nullable=False)
+    ai_hint_limit_per_user = Column(Integer, default=5, nullable=False)
+    ctf_rules = Column(Text, nullable=True)
+
+
+class AIHintLog(Base):
+    """Tracks AI hint requests, costs, and model responses per user and challenge."""
+    __tablename__ = "ai_hint_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    challenge_id = Column(Integer, ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=True)
+
+    user_prompt = Column(Text, nullable=False)
+    ai_response = Column(Text, nullable=False)
+    cost = Column(Integer, default=5, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    challenge = relationship("Challenge", back_populates="ai_hints")
+    user = relationship("User", back_populates="ai_hints")
+    team = relationship("Team", back_populates="ai_hints")

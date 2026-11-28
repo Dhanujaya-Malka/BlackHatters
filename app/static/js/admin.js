@@ -1,0 +1,439 @@
+/**
+ * BlackHatters // Admin Command Center Controller
+ */
+
+(function (BH) {
+  "use strict";
+
+  const root = document.getElementById("admin-root");
+  if (!root) return;
+
+  function reloadSoft() {
+    if (BH.navigate) BH.navigate(window.location.pathname);
+    else reloadSoft();
+  }
+
+  /* 1. Admin Tab Switching */
+  document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.getAttribute("data-tab");
+      document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".admin-tab-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      const panel = document.getElementById(`tab-${target}`);
+      if (panel) panel.classList.add("active");
+    });
+  });
+
+  /* 2. Dynamic Scoring Fields Toggle */
+  const dynCheck = document.getElementById("c-is-dynamic");
+  const dynBox = document.getElementById("dynamic-fields");
+  const staticPtsWrap = document.getElementById("static-pts-wrap");
+  function syncDynFields() {
+    if (!dynCheck || !dynBox || !staticPtsWrap) return;
+    dynBox.classList.toggle("hidden", !dynCheck.checked);
+    staticPtsWrap.classList.toggle("hidden", dynCheck.checked);
+  }
+  if (dynCheck) {
+    dynCheck.addEventListener("change", syncDynFields);
+    syncDynFields();
+  }
+
+  /* 3. Challenge Form Create / Edit */
+  const chalForm = document.getElementById("chal-form");
+  const chalMsg = document.getElementById("chal-msg");
+  const resetEditBtn = document.getElementById("c-reset-btn");
+
+  function resetChallengeForm() {
+    if (!chalForm) return;
+    chalForm.reset();
+    document.getElementById("c-id").value = "";
+    document.getElementById("c-submit-btn").textContent = "Create Challenge";
+    if (resetEditBtn) resetEditBtn.classList.add("hidden");
+    syncDynFields();
+  }
+  if (resetEditBtn) resetEditBtn.addEventListener("click", resetChallengeForm);
+
+  if (chalForm) {
+    chalForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("c-id").value;
+      const payload = {
+        title: document.getElementById("c-title").value,
+        category: document.getElementById("c-category").value,
+        description: document.getElementById("c-desc").value,
+        points: Number(document.getElementById("c-points").value || 100),
+        is_dynamic: document.getElementById("c-is-dynamic").checked,
+        initial_points: Number(document.getElementById("c-init-pts").value || 500),
+        min_points: Number(document.getElementById("c-min-pts").value || 100),
+        decay: Number(document.getElementById("c-decay").value || 10),
+        flag: document.getElementById("c-flag").value,
+        flag_type: document.getElementById("c-flag-type").value,
+        is_hidden: document.getElementById("c-hidden").checked,
+        ai_hint_enabled: document.getElementById("c-ai").checked,
+      };
+
+      try {
+        if (editId) {
+          await BH.apiFetch(`/api/admin/challenges/${editId}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          });
+        } else {
+          await BH.apiFetch("/api/admin/challenges", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+        }
+        reloadSoft();
+      } catch (err) {
+        chalMsg.textContent = err.message;
+        chalMsg.className = "msg err";
+      }
+    });
+  }
+
+  /* Populate Edit Form */
+  document.querySelectorAll("[data-edit-chal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-edit-chal");
+      try {
+        const ch = await BH.apiFetch(`/api/admin/challenges/${id}`, { method: "GET" });
+        document.getElementById("c-id").value = ch.id;
+        document.getElementById("c-title").value = ch.title;
+        document.getElementById("c-category").value = ch.category;
+        document.getElementById("c-desc").value = ch.description;
+        document.getElementById("c-points").value = ch.points;
+        document.getElementById("c-is-dynamic").checked = ch.is_dynamic;
+        document.getElementById("c-init-pts").value = ch.initial_points;
+        document.getElementById("c-min-pts").value = ch.min_points;
+        document.getElementById("c-decay").value = ch.decay;
+        document.getElementById("c-flag").value = ch.flag;
+        document.getElementById("c-flag-type").value = ch.flag_type;
+        document.getElementById("c-hidden").checked = ch.is_hidden;
+        document.getElementById("c-ai").checked = ch.ai_hint_enabled;
+        document.getElementById("c-submit-btn").textContent = "Update Challenge";
+        if (resetEditBtn) resetEditBtn.classList.remove("hidden");
+        syncDynFields();
+        chalForm.scrollIntoView({ behavior: "smooth" });
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* Toggle Hide Challenge */
+  document.querySelectorAll("[data-toggle-hide]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-toggle-hide");
+      try {
+        await BH.apiFetch(`/api/admin/challenges/${id}/toggle-hide`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* Delete Challenge */
+  document.querySelectorAll("[data-del-chal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-chal");
+      if (!confirm("Delete this challenge and all its files/solves permanently?")) return;
+      try {
+        await BH.apiFetch(`/api/admin/challenges/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* Upload Challenge File */
+  const uploadForm = document.getElementById("upload-form");
+  const uploadMsg = document.getElementById("upload-msg");
+  if (uploadForm) {
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chalId = document.getElementById("u-chal-id").value;
+      const fileInp = document.getElementById("u-file");
+      if (!chalId || !fileInp.files[0]) return;
+      const fd = new FormData();
+      fd.append("file", fileInp.files[0]);
+      try {
+        await BH.apiFetch(`/api/admin/challenges/${chalId}/files`, {
+          method: "POST",
+          body: fd,
+        });
+        reloadSoft();
+      } catch (err) {
+        uploadMsg.textContent = err.message;
+        uploadMsg.className = "msg err";
+      }
+    });
+  }
+
+  /* Delete File */
+  document.querySelectorAll("[data-del-file]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-file");
+      try {
+        await BH.apiFetch(`/api/admin/files/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* Add Hint */
+  const hintForm = document.getElementById("hint-form");
+  const hintMsg = document.getElementById("hint-msg");
+  if (hintForm) {
+    hintForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const chalId = document.getElementById("h-chal-id").value;
+      const payload = {
+        content: document.getElementById("h-content").value,
+        cost: Number(document.getElementById("h-cost").value || 0),
+        order: Number(document.getElementById("h-order").value || 1),
+      };
+      try {
+        await BH.apiFetch(`/api/admin/challenges/${chalId}/hints`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        reloadSoft();
+      } catch (err) {
+        hintMsg.textContent = err.message;
+        hintMsg.className = "msg err";
+      }
+    });
+  }
+
+  /* Delete Hint */
+  document.querySelectorAll("[data-del-hint]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-hint");
+      try {
+        await BH.apiFetch(`/api/admin/hints/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* User Management */
+  document.querySelectorAll("[data-verify-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-verify-user");
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}/verify`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-unverify-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-unverify-user");
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}/unverify`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-del-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-user");
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-ban-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-ban-user");
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}/toggle-ban`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-role-user]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-role-user");
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}/toggle-role`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-reset-pw]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-reset-pw");
+      const newPw = prompt("Enter new password (min 6 characters):");
+      if (!newPw) return;
+      try {
+        await BH.apiFetch(`/api/admin/users/${id}/reset-password`, {
+          method: "POST",
+          body: JSON.stringify({ new_password: newPw }),
+        });
+        alert("Password reset successfully.");
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-ban-team]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-ban-team");
+      try {
+        await BH.apiFetch(`/api/admin/teams/${id}/toggle-ban`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* Submissions Live Search Filter */
+  const subSearch = document.getElementById("sub-search");
+  if (subSearch) {
+    subSearch.addEventListener("input", () => {
+      const q = subSearch.value.trim().toLowerCase();
+      document.querySelectorAll("#sub-tbody tr").forEach((tr) => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+  }
+
+  /* Competition Config & AI Settings */
+  const cfgForm = document.getElementById("config-form");
+  const cfgMsg = document.getElementById("config-msg");
+  if (cfgForm) {
+    cfgForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: document.getElementById("cfg-title").value,
+        user_mode: document.getElementById("cfg-mode").value,
+        is_paused: document.getElementById("cfg-paused").checked,
+        is_frozen: document.getElementById("cfg-frozen").checked,
+        start_time: document.getElementById("cfg-start").value,
+        end_time: document.getElementById("cfg-end").value,
+        ai_hints_enabled: document.getElementById("cfg-ai-enabled").checked,
+        ai_hint_cost: Number(document.getElementById("cfg-ai-cost").value || 5),
+        ai_hint_limit_per_user: Number(document.getElementById("cfg-ai-limit").value || 5),
+        ctf_rules: document.getElementById("cfg-rules").value,
+      };
+      try {
+        await BH.apiFetch("/api/admin/config", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        cfgMsg.textContent = "Configuration saved.";
+        cfgMsg.className = "msg ok";
+        setTimeout(() => reloadSoft(), 600);
+      } catch (err) {
+        cfgMsg.textContent = err.message;
+        cfgMsg.className = "msg err";
+      }
+    });
+  }
+
+  const quickStartBtn = document.getElementById("btn-start-now");
+  if (quickStartBtn) {
+    quickStartBtn.addEventListener("click", async () => {
+      await BH.apiFetch("/api/admin/config", {
+        method: "POST",
+        body: JSON.stringify({
+          is_paused: false,
+          start_time: new Date().toISOString().slice(0, 19),
+        }),
+      });
+      reloadSoft();
+    });
+  }
+
+  const quickStopBtn = document.getElementById("btn-stop-now");
+  if (quickStopBtn) {
+    quickStopBtn.addEventListener("click", async () => {
+      await BH.apiFetch("/api/admin/config", {
+        method: "POST",
+        body: JSON.stringify({
+          end_time: new Date().toISOString().slice(0, 19),
+        }),
+      });
+      reloadSoft();
+    });
+  }
+
+  const clearTimerBtn = document.getElementById("btn-clear-timer");
+  if (clearTimerBtn) {
+    clearTimerBtn.addEventListener("click", async () => {
+      await BH.apiFetch("/api/admin/config", {
+        method: "POST",
+        body: JSON.stringify({ start_time: "", end_time: "", is_paused: false }),
+      });
+      reloadSoft();
+    });
+  }
+
+  /* Broadcast Alert / Notification */
+  const broadcastForm = document.getElementById("broadcast-form");
+  const broadcastMsg = document.getElementById("broadcast-msg");
+  if (broadcastForm) {
+    broadcastForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const targetRaw = document.getElementById("b-target").value;
+      const payload = {
+        kind: document.getElementById("b-kind").value,
+        severity: document.getElementById("b-severity").value,
+        title: document.getElementById("b-title").value,
+        message: document.getElementById("b-message").value,
+        target_user_id: targetRaw ? Number(targetRaw) : null,
+      };
+      try {
+        await BH.apiFetch("/api/admin/notifications", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        broadcastMsg.textContent = "Broadcast sent.";
+        broadcastMsg.className = "msg ok";
+        setTimeout(() => reloadSoft(), 500);
+      } catch (err) {
+        broadcastMsg.textContent = err.message;
+        broadcastMsg.className = "msg err";
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-del-notif]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-notif");
+      try {
+        await BH.apiFetch(`/api/admin/notifications/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+})(window.BH);

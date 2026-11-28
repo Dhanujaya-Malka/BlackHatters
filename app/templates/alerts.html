@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block page_id %}alerts{% endblock %}
+{% block title %}Alerts{% endblock %}
+
+{% block content %}
+<div class="arena-shell">
+  <div class="arena-header">
+    <div>
+      <div class="section-tag">// SECURITY &amp; CTF ALERTS</div>
+      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">SYSTEM ALERTS</h1>
+    </div>
+
+    <div class="arena-stats">
+      <div class="stat-chip">UNREAD: <strong style="color: var(--red);">{{ counts.alerts_unread }}</strong></div>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-mark-read" data-kind="alert">Mark All Read</button>
+    </div>
+  </div>
+
+  {% if items %}
+    <div class="feed-list">
+      {% for item in items %}
+        <div class="feed-card sev-{{ item.severity }} {{ 'unread' if not item.is_read else '' }}">
+          <div class="feed-meta">
+            <span>
+              {% if not item.is_read %}
+                <span class="status-badge status-err">NEW ALERT</span>
+              {% else %}
+                <span class="status-badge status-white">READ</span>
+              {% endif %}
+              {% if item.is_personal %}
+                <span class="status-badge status-white">DIRECT</span>
+              {% endif %}
+            </span>
+            <span>{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}</span>
+          </div>
+          <h3>{{ item.title }}</h3>
+          <p>{{ item.message }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="panel">
+      <div class="section-tag">// NO ACTIVE ALERTS</div>
+      <p style="color: var(--muted);">All systems nominal. No security or competition alerts issued.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/notifications.js"></script>
+{% endblock %}

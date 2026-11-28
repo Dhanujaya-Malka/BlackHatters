@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block page_id %}gate{% endblock %}
+{% block title %}Access Gate{% endblock %}
+
+{% block content %}
+<!-- Full-Page Live ASCII Backdrop -->
+<canvas id="ascii" class="ascii-bg-canvas" aria-label="Animated ASCII portrait"></canvas>
+<div class="ascii-caption-fixed">LIVE ASCII FEED // MOVE YOUR CURSOR</div>
+
+<header class="gate-hero">
+  <div class="panel">
+    <div class="tag section-tag">// STEALTH ACCESS GATE</div>
+    <h1>Log in.<br />Solve. Rank up.</h1>
+    <div class="sub-green">solve the challenge, climb the board</div>
+
+    <div class="auth-tabs">
+      <button type="button" id="tab-login" class="tab-btn active">Log In</button>
+      <button type="button" id="tab-register" class="tab-btn">Register</button>
+    </div>
+
+    <form id="gate-form" autocomplete="off">
+      <label class="form-label" for="g-username">Callsign (or Email for Login)</label>
+      <input class="cyber-input" id="g-username" maxlength="120" placeholder="e.g. ghost_01" required />
+
+      <div id="email-wrap" class="hidden">
+        <label class="form-label" for="g-email">University Email</label>
+        <input class="cyber-input" id="g-email" type="email" maxlength="120" placeholder="operator@blackhatters.edu" />
+      </div>
+
+      <label class="form-label" for="g-password">Password</label>
+      <input class="cyber-input" id="g-password" type="password" minlength="6" maxlength="72" placeholder="min 6 characters" required />
+
+      {% if config.user_mode == 'teams' %}
+      <div id="team-wrap" class="hidden">
+        <label class="form-label" for="g-team-name">Create Team (Optional)</label>
+        <input class="cyber-input" id="g-team-name" maxlength="100" placeholder="New team name" />
+        <label class="form-label" for="g-invite-code">Or Join Team via Invite Code</label>
+        <input class="cyber-input" id="g-invite-code" maxlength="64" placeholder="Paste invite code" />
+      </div>
+      {% endif %}
+
+      <div class="form-row">
+        <button class="btn btn-primary" style="flex:1;" type="submit" id="gate-submit">Authenticate</button>
+      </div>
+      <div class="msg" id="gate-msg"></div>
+    </form>
+  </div>
+</header>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/ascii-portrait.js"></script>
+<script src="/static/js/gate.js"></script>
+{% endblock %}

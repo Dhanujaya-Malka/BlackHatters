@@ -1,0 +1,653 @@
+import csv
+import io
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.database import get_db
+from app.dependencies import get_ctf_config, require_admin_api, require_admin_page
+from app.models import (
+    CTFConfig,
+    Challenge,
+    ChallengeFile,
+    Hint,
+    LoginLog,
+    Notification,
+    NotificationRead,
+    Solve,
+    Submission,
+    Team,
+    ThreatEvent,
+    User,
+    UserSession,
+    utcnow,
+)
+from app.services.file_service import delete_stored_file, validate_and_save_upload
+from app.services.flag_checker import validate_regex_pattern
+from app.services.notifications_service import create_event
+from app.services.scoring import get_scoreboard_data, sync_challenge_points
+from app.services.security import (
+    attach_csrf_cookie,
+    enforce_csrf,
+    get_or_create_csrf_token,
+    hash_password,
+    sanitize_csv_cell,
+)
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+
+class ChallengePayload(BaseModel):
+    title: str = Field(..., min_length=1, max_length=150)
+    category: str = Field(..., min_length=1, max_length=50)
+    description: str = Field(..., min_length=1, max_length=10000)
+    points: int = Field(default=100, ge=0, le=100000)
+    is_dynamic: bool = False
+    initial_points: int = Field(default=500, ge=0, le=100000)
+    min_points: int = Field(default=100, ge=0, le=100000)
+    decay: int = Field(default=10, ge=1, le=10000)
+    flag: str = Field(..., min_length=1, max_length=255)
+    flag_type: str = Field(default="static")  # static, case_insensitive, regex
+    is_hidden: bool = False
+    ai_hint_enabled: bool = True
+
+
+class HintPayload(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+    cost: int = Field(default=0, ge=0, le=10000)
+    order: int = Field(default=1, ge=1, le=100)
+
+
+class ResetPasswordPayload(BaseModel):
+    new_password: str = Field(..., min_length=6, max_length=72)
+
+
+class ConfigUpdatePayload(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    user_mode: Optional[str] = None
+    is_paused: Optional[bool] = None
+    is_frozen: Optional[bool] = None
+    start_time: Optional[str] = None  # ISO format or "" to clear
+    end_time: Optional[str] = None
+    ai_hints_enabled: Optional[bool] = None
+    ai_hint_cost: Optional[int] = Field(default=None, ge=0, le=1000)
+    ai_hint_limit_per_user: Optional[int] = Field(default=None, ge=1, le=100)
+    ctf_rules: Optional[str] = Field(default=None, max_length=8000)
+
+
+class BroadcastPayload(BaseModel):
+    kind: str = Field(default="notification")  # "alert" | "notification"
+    severity: str = Field(default="white")  # "white" | "green" | "red"
+    title: str = Field(..., min_length=1, max_length=150)
+    message: str = Field(..., min_length=1, max_length=2000)
+    target_user_id: Optional[int] = None
+
+
+def _validate_challenge_fields(payload: ChallengePayload) -> None:
+    if payload.flag_type not in ("static", "case_insensitive", "regex"):
+        raise HTTPException(status_code=400, detail="Invalid flag_type.")
+    if payload.flag_type == "regex":
+        err = validate_regex_pattern(payload.flag.strip())
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+    if payload.is_dynamic and payload.min_points > payload.initial_points:
+        raise HTTPException(
+            status_code=400,
+            detail="Minimum dynamic points cannot exceed initial points.",
+        )
+
+
+def _parse_iso_dt(val: Optional[str]) -> Optional[datetime]:
+    if not val or not val.strip():
+        return None
+    cleaned = val.strip().replace("Z", "")
+    try:
+        return datetime.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid datetime format: {val}") from exc
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_dashboard_page(
+    request: Request,
+    admin: User = Depends(require_admin_page),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    challenges = db.query(Challenge).order_by(Challenge.id.desc()).all()
+    users = db.query(User).order_by(User.id.asc()).all()
+    teams = db.query(Team).order_by(Team.id.asc()).all()
+    submissions = db.query(Submission).order_by(Submission.submitted_at.desc()).limit(150).all()
+    live_board = get_scoreboard_data(db, config, include_frozen_live=True)
+    notifications_list = db.query(Notification).order_by(Notification.created_at.desc()).limit(100).all()
+    login_logs = db.query(LoginLog).order_by(LoginLog.created_at.desc()).limit(150).all()
+
+    last_login_map = {}
+    for lg in login_logs:
+        if lg.user_id and lg.success and lg.user_id not in last_login_map:
+            last_login_map[lg.user_id] = lg
+
+    pending_users = [u for u in users if not u.is_verified]
+
+    csrf_token = get_or_create_csrf_token(request)
+    response = templates.TemplateResponse(
+        request=request,
+        name="admin.html",
+        context={
+            "title": "Admin Command Center",
+            "current_user": admin,
+            "config": config,
+            "challenges": challenges,
+            "users": users,
+            "pending_users": pending_users,
+            "teams": teams,
+            "submissions": submissions,
+            "live_board": live_board,
+            "notifications_list": notifications_list,
+            "login_logs": login_logs,
+            "last_login_map": last_login_map,
+            "max_upload_mb": settings.MAX_UPLOAD_SIZE_MB,
+            "csrf_token": csrf_token,
+        },
+    )
+    attach_csrf_cookie(response, csrf_token)
+    return response
+
+
+@router.get("/api/admin/challenges/{challenge_id}")
+def api_admin_get_challenge(
+    challenge_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+):
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+    return {
+        "id": ch.id,
+        "title": ch.title,
+        "category": ch.category,
+        "description": ch.description,
+        "points": ch.points,
+        "is_dynamic": ch.is_dynamic,
+        "initial_points": ch.initial_points,
+        "min_points": ch.min_points,
+        "decay": ch.decay,
+        "flag": ch.flag,
+        "flag_type": ch.flag_type,
+        "is_hidden": ch.is_hidden,
+        "ai_hint_enabled": ch.ai_hint_enabled,
+        "files": [
+            {"id": f.id, "name": f.original_filename, "size": f.file_size}
+            for f in ch.files
+        ],
+        "hints": [
+            {"id": h.id, "content": h.content, "cost": h.cost, "order": h.order}
+            for h in ch.hints
+        ],
+    }
+
+
+@router.post("/api/admin/challenges")
+async def api_admin_create_challenge(
+    payload: ChallengePayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    _validate_challenge_fields(payload)
+    ch = Challenge(
+        title=payload.title.strip(),
+        category=payload.category.strip(),
+        description=payload.description.strip(),
+        points=payload.initial_points if payload.is_dynamic else payload.points,
+        is_dynamic=payload.is_dynamic,
+        initial_points=payload.initial_points,
+        min_points=payload.min_points,
+        decay=payload.decay,
+        flag=payload.flag.strip(),
+        flag_type=payload.flag_type,
+        is_hidden=payload.is_hidden,
+        ai_hint_enabled=payload.ai_hint_enabled,
+    )
+    db.add(ch)
+    db.commit()
+    db.refresh(ch)
+    return {"ok": True, "id": ch.id, "title": ch.title}
+
+
+@router.put("/api/admin/challenges/{challenge_id}")
+async def api_admin_update_challenge(
+    challenge_id: int,
+    payload: ChallengePayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    _validate_challenge_fields(payload)
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+
+    ch.title = payload.title.strip()
+    ch.category = payload.category.strip()
+    ch.description = payload.description.strip()
+    ch.is_dynamic = payload.is_dynamic
+    ch.initial_points = payload.initial_points
+    ch.min_points = payload.min_points
+    ch.decay = payload.decay
+    ch.points = payload.points
+    ch.flag = payload.flag.strip()
+    ch.flag_type = payload.flag_type
+    ch.is_hidden = payload.is_hidden
+    ch.ai_hint_enabled = payload.ai_hint_enabled
+
+    if ch.is_dynamic:
+        sync_challenge_points(db, ch)
+    else:
+        db.query(Solve).filter(Solve.challenge_id == ch.id).update({"points": ch.points})
+
+    db.commit()
+    return {"ok": True, "id": ch.id}
+
+
+@router.post("/api/admin/challenges/{challenge_id}/toggle-hide")
+async def api_admin_toggle_hide(
+    challenge_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+    ch.is_hidden = not ch.is_hidden
+    db.commit()
+    return {"ok": True, "is_hidden": ch.is_hidden}
+
+
+@router.delete("/api/admin/challenges/{challenge_id}")
+async def api_admin_delete_challenge(
+    challenge_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+    for cf in ch.files:
+        delete_stored_file(cf.filename)
+    db.delete(ch)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/challenges/{challenge_id}/files")
+async def api_admin_upload_file(
+    challenge_id: int,
+    file: UploadFile = File(...),
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+
+    stored_name, orig_name, size_bytes = await validate_and_save_upload(file)
+    cf = ChallengeFile(
+        challenge_id=ch.id,
+        filename=stored_name,
+        original_filename=orig_name,
+        file_size=size_bytes,
+    )
+    db.add(cf)
+    db.commit()
+    db.refresh(cf)
+    return {"ok": True, "id": cf.id, "name": cf.original_filename, "size": cf.file_size}
+
+
+@router.delete("/api/admin/files/{file_id}")
+async def api_admin_delete_file(
+    file_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    cf = db.query(ChallengeFile).filter(ChallengeFile.id == file_id).first()
+    if not cf:
+        raise HTTPException(status_code=404, detail="File not found.")
+    delete_stored_file(cf.filename)
+    db.delete(cf)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/challenges/{challenge_id}/hints")
+async def api_admin_add_hint(
+    challenge_id: int,
+    payload: HintPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch:
+        raise HTTPException(status_code=404, detail="Challenge not found.")
+
+    hint = Hint(
+        challenge_id=ch.id,
+        content=payload.content.strip(),
+        cost=payload.cost,
+        order=payload.order,
+    )
+    db.add(hint)
+    db.commit()
+    db.refresh(hint)
+    return {"ok": True, "id": hint.id}
+
+
+@router.delete("/api/admin/hints/{hint_id}")
+async def api_admin_delete_hint(
+    hint_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    hint = db.query(Hint).filter(Hint.id == hint_id).first()
+    if not hint:
+        raise HTTPException(status_code=404, detail="Hint not found.")
+    db.delete(hint)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/users/{user_id}/toggle-ban")
+async def api_admin_toggle_ban_user(
+    user_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Cannot ban your own admin account.")
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.is_banned = not u.is_banned
+    db.commit()
+    return {"ok": True, "is_banned": u.is_banned}
+
+
+@router.get("/api/admin/users")
+async def api_admin_list_users(
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+):
+    users = db.query(User).order_by(User.id.asc()).all()
+    return {
+        "users": [
+            {
+                "id": u.id,
+                "username": u.username,
+                "email": u.email,
+                "role": u.role,
+                "is_verified": u.is_verified,
+                "is_banned": u.is_banned,
+            }
+            for u in users
+        ]
+    }
+
+
+@router.post("/api/admin/users/{user_id}/verify")
+async def api_admin_verify_user(
+    user_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.is_verified = True
+    db.commit()
+    return {"ok": True, "is_verified": u.is_verified}
+
+
+@router.post("/api/admin/users/{user_id}/unverify")
+async def api_admin_unverify_user(
+    user_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Cannot unverify your own admin account.")
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.is_verified = False
+    db.query(UserSession).filter(UserSession.user_id == u.id).update({"is_active": False})
+    db.commit()
+    return {"ok": True, "is_verified": u.is_verified}
+
+
+@router.delete("/api/admin/users/{user_id}")
+async def api_admin_delete_user(
+    user_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Cannot delete your own admin account.")
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if u.role == "admin":
+        raise HTTPException(status_code=400, detail="Demote admin role before deleting this account.")
+
+    db.query(UserSession).filter(UserSession.user_id == u.id).delete()
+    db.query(NotificationRead).filter(NotificationRead.user_id == u.id).delete()
+    db.query(Notification).filter(Notification.target_user_id == u.id).delete()
+    db.query(ThreatEvent).filter(ThreatEvent.user_id == u.id).update({"user_id": None})
+    db.delete(u)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/users/{user_id}/toggle-role")
+async def api_admin_toggle_role(
+    user_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if user_id == admin.id:
+        raise HTTPException(status_code=400, detail="Cannot demote your own account.")
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.role = "admin" if u.role != "admin" else "user"
+    db.commit()
+    return {"ok": True, "role": u.role}
+
+
+@router.post("/api/admin/users/{user_id}/reset-password")
+async def api_admin_reset_password(
+    user_id: int,
+    payload: ResetPasswordPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    u.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/teams/{team_id}/toggle-ban")
+async def api_admin_toggle_ban_team(
+    team_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found.")
+    team.is_banned = not team.is_banned
+    db.commit()
+    return {"ok": True, "is_banned": team.is_banned}
+
+
+@router.post("/api/admin/config")
+async def api_admin_update_config(
+    payload: ConfigUpdatePayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+    _: None = Depends(enforce_csrf),
+):
+    prev_paused = config.is_paused
+    prev_frozen = config.is_frozen
+
+    if payload.title is not None:
+        config.title = payload.title.strip()
+    if payload.user_mode is not None:
+        if payload.user_mode not in ("users", "teams"):
+            raise HTTPException(status_code=400, detail="user_mode must be 'users' or 'teams'.")
+        config.user_mode = payload.user_mode
+    if payload.is_paused is not None:
+        config.is_paused = payload.is_paused
+    if payload.is_frozen is not None:
+        if payload.is_frozen and not config.is_frozen:
+            config.frozen_at = utcnow()
+        elif not payload.is_frozen:
+            config.frozen_at = None
+        config.is_frozen = payload.is_frozen
+    if payload.start_time is not None:
+        config.start_time = _parse_iso_dt(payload.start_time)
+    if payload.end_time is not None:
+        config.end_time = _parse_iso_dt(payload.end_time)
+    if payload.ai_hints_enabled is not None:
+        config.ai_hints_enabled = payload.ai_hints_enabled
+    if payload.ai_hint_cost is not None:
+        config.ai_hint_cost = payload.ai_hint_cost
+    if payload.ai_hint_limit_per_user is not None:
+        config.ai_hint_limit_per_user = payload.ai_hint_limit_per_user
+    if payload.ctf_rules is not None:
+        config.ctf_rules = payload.ctf_rules.strip() or None
+
+    db.commit()
+
+    if payload.is_paused is not None and payload.is_paused != prev_paused:
+        create_event(
+            db,
+            kind="alert",
+            severity="red" if payload.is_paused else "green",
+            title="COMPETITION PAUSED" if payload.is_paused else "COMPETITION RESUMED",
+            message="Flag submissions are temporarily paused by admins."
+            if payload.is_paused
+            else "Flag submissions are live again.",
+        )
+
+    if payload.is_frozen is not None and payload.is_frozen != prev_frozen:
+        create_event(
+            db,
+            kind="alert",
+            severity="red" if payload.is_frozen else "green",
+            title="SCOREBOARD FROZEN" if payload.is_frozen else "SCOREBOARD UNFROZEN",
+            message="Public rankings are locked at the freeze checkpoint."
+            if payload.is_frozen
+            else "Live scoreboard rankings have been unlocked.",
+        )
+
+    return {"ok": True}
+
+
+@router.post("/api/admin/notifications")
+async def api_admin_broadcast(
+    payload: BroadcastPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if payload.kind not in ("alert", "notification"):
+        raise HTTPException(status_code=400, detail="kind must be 'alert' or 'notification'.")
+    if payload.severity not in ("white", "green", "red"):
+        raise HTTPException(status_code=400, detail="severity must be 'white', 'green', or 'red'.")
+    if payload.target_user_id is not None:
+        target = db.query(User).filter(User.id == payload.target_user_id).first()
+        if not target:
+            raise HTTPException(status_code=404, detail="Target user not found.")
+
+    item = create_event(
+        db,
+        kind=payload.kind,
+        severity=payload.severity,
+        title=payload.title,
+        message=payload.message,
+        target_user_id=payload.target_user_id,
+    )
+    return {"ok": True, "id": item.id}
+
+
+@router.delete("/api/admin/notifications/{notif_id}")
+async def api_admin_delete_notification(
+    notif_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    item = db.query(Notification).filter(Notification.id == notif_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/admin/export/scoreboard.csv")
+def export_scoreboard_csv(
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    """Export live scoreboard as CSV with formula-injection neutralization."""
+    board = get_scoreboard_data(db, config, include_frozen_live=True)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Rank", "Competitor", "Mode", "Score", "Solves", "Hint_Cost", "Last_Solve_UTC"])
+    for row in board:
+        writer.writerow([
+            sanitize_csv_cell(row["rank"]),
+            sanitize_csv_cell(row["name"]),
+            sanitize_csv_cell(row["type"]),
+            sanitize_csv_cell(row["score"]),
+            sanitize_csv_cell(row["solves_count"]),
+            sanitize_csv_cell(row["hints_cost"]),
+            sanitize_csv_cell(row["last_solve_iso"] or ""),
+        ])
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="blackhatters_scoreboard.csv"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

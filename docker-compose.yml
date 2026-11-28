@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: blackhatters_db
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ctfuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_pg_password}
+      POSTGRES_DB: ${POSTGRES_DB:-blackhatters_ctf}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ctfuser} -d ${POSTGRES_DB:-blackhatters_ctf}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: blackhatters_ctf
+    restart: unless-stopped
+    mem_limit: 768m
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ctfuser}:${POSTGRES_PASSWORD:-change_this_pg_password}@db:5432/${POSTGRES_DB:-blackhatters_ctf}
+      DEBUG: "false"
+    ports:
+      # Bind only to localhost or your Tailscale IP (e.g. BIND_HOST=100.x.y.z)
+      - "${BIND_HOST:-127.0.0.1}:8000:8000"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./music:/app/music:ro
+    read_only: false
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pg_data:

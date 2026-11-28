@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+
+{% block page_id %}admin{% endblock %}
+{% block title %}Admin Command Center{% endblock %}
+
+{% block content %}
+<div class="arena-shell" id="admin-root">
+  <div class="arena-header">
+    <div>
+      <div class="section-tag">// RESTRICTED ACCESS :: ADMIN ROLE</div>
+      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">COMMAND CENTER</h1>
+    </div>
+
+    <div class="arena-stats">
+      <div class="stat-chip">CHALLENGES: <strong>{{ challenges | length }}</strong></div>
+      <div class="stat-chip">USERS: <strong>{{ users | length }}</strong></div>
+      <div class="stat-chip">PENDING: <strong style="color: {{ 'var(--red)' if pending_users else 'var(--green)' }};">{{ pending_users | length }}</strong></div>
+      <a href="/admin/export/scoreboard.csv" class="btn btn-secondary btn-sm">Export Scoreboard CSV</a>
+    </div>
+  </div>
+
+  <!-- Admin Navigation Tabs -->
+  <div class="admin-tabs">
+    <button type="button" class="tab-btn admin-tab-btn active" data-tab="challenges">Challenges &amp; Hints</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users %} ({{ pending_users | length }} Pending){% endif %}</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="submissions">Submissions Log</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="broadcast">Alerts &amp; Notifications</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="config">CTF Control &amp; AI</button>
+  </div>
+
+  <!-- TAB 1: CHALLENGES, FILES & HINTS -->
+  <div class="admin-tab-panel active" id="tab-challenges">
+    <div class="admin-grid-2" style="margin-bottom: 28px;">
+      <!-- Create / Edit Challenge -->
+      <div class="panel">
+        <div class="section-tag">// CREATE OR EDIT CHALLENGE</div>
+        <form id="chal-form" autocomplete="off">
+          <input type="hidden" id="c-id" value="" />
+
+          <label class="form-label" for="c-title">Title</label>
+          <input class="cyber-input" id="c-title" maxlength="150" placeholder="e.g. SQLi Login Bypass" required />
+
+          <label class="form-label" for="c-category">Category</label>
+          <select class="cyber-select" id="c-category">
+            <option value="Web">Web</option>
+            <option value="Network">Network</option>
+            <option value="Crypto">Crypto</option>
+            <option value="Forensics">Forensics</option>
+            <option value="Misc">Misc</option>
+          </select>
+
+          <label class="form-label" for="c-desc">Description</label>
+          <textarea class="cyber-textarea" id="c-desc" placeholder="Challenge instructions, target URL, or hints..." required></textarea>
+
+          <div style="margin-top: 14px; display:flex; align-items:center; gap:10px;">
+            <input type="checkbox" id="c-is-dynamic" style="width:auto;" />
+            <label for="c-is-dynamic" style="font-family:var(--font-mono); font-size:0.84rem; color:#e4e4e7;">Enable Dynamic Scoring (decay as solves increase)</label>
+          </div>
+
+          <div id="static-pts-wrap">
+            <label class="form-label" for="c-points">Static Points</label>
+            <input class="cyber-input" id="c-points" type="number" min="0" value="100" />
+          </div>
+
+          <div id="dynamic-fields" class="hidden">
+            <div class="admin-grid-2" style="gap:12px;">
+              <div>
+                <label class="form-label" for="c-init-pts">Initial Points</label>
+                <input class="cyber-input" id="c-init-pts" type="number" min="0" value="500" />
+              </div>
+              <div>
+                <label class="form-label" for="c-min-pts">Minimum Points</label>
+                <input class="cyber-input" id="c-min-pts" type="number" min="0" value="100" />
+              </div>
+            </div>
+            <label class="form-label" for="c-decay">Decay Solves Count</label>
+            <input class="cyber-input" id="c-decay" type="number" min="1" value="10" />
+          </div>
+
+          <label class="form-label" for="c-flag">Flag (Server-Side Only)</label>
+          <input class="cyber-input" id="c-flag" maxlength="255" placeholder="BH{example_flag}" required />
+
+          <label class="form-label" for="c-flag-type">Flag Matching Mode</label>
+          <select class="cyber-select" id="c-flag-type">
+            <option value="static">Static (Exact Match)</option>
+            <option value="case_insensitive">Case-Insensitive</option>
+            <option value="regex">Regex (Full Match)</option>
+          </select>
+
+          <div style="margin-top: 14px; display:flex; gap:18px; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
+              <input type="checkbox" id="c-hidden" style="width:auto;" /> Hidden
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
+              <input type="checkbox" id="c-ai" checked style="width:auto;" /> Enable AI Hint Assistant
+            </label>
+          </div>
+
+          <div class="form-row">
+            <button class="btn btn-primary btn-sm" type="submit" id="c-submit-btn">Create Challenge</button>
+            <button class="btn btn-secondary btn-sm hidden" type="button" id="c-reset-btn">Cancel Edit</button>
+          </div>
+          <div class="msg" id="chal-msg"></div>
+        </form>
+      </div>
+
+      <!-- Files & Hints Column -->
+      <div style="display:grid; gap:24px;">
+        <div class="panel">
+          <div class="section-tag">// ATTACH CHALLENGE FILE</div>
+          <form id="upload-form" autocomplete="off">
+            <label class="form-label" for="u-chal-id">Select Challenge</label>
+            <select class="cyber-select" id="u-chal-id" required>
+              {% for ch in challenges %}
+                <option value="{{ ch.id }}">[{{ ch.category }}] {{ ch.title }}</option>
+              {% endfor %}
+            </select>
+            <label class="form-label" for="u-file">File (Max {{ max_upload_mb | default(25) }} MB)</label>
+            <input class="cyber-input" id="u-file" type="file" required />
+            <div class="form-row">
+              <button class="btn btn-secondary btn-sm" type="submit">Upload Artifact</button>
+            </div>
+            <div class="msg" id="upload-msg"></div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="section-tag">// ADD CHALLENGE HINT</div>
+          <form id="hint-form" autocomplete="off">
+            <label class="form-label" for="h-chal-id">Select Challenge</label>
+            <select class="cyber-select" id="h-chal-id" required>
+              {% for ch in challenges %}
+                <option value="{{ ch.id }}">[{{ ch.category }}] {{ ch.title }}</option>
+              {% endfor %}
+            </select>
+            <label class="form-label" for="h-content">Hint Content</label>
+            <textarea class="cyber-textarea" id="h-content" style="min-height:68px;" placeholder="Subtle nudge for students..." required></textarea>
+            <div class="admin-grid-2" style="gap:12px;">
+              <div>
+                <label class="form-label" for="h-cost">Point Cost</label>
+                <input class="cyber-input" id="h-cost" type="number" min="0" value="10" />
+              </div>
+              <div>
+                <label class="form-label" for="h-order">Order</label>
+                <input class="cyber-input" id="h-order" type="number" min="1" value="1" />
+              </div>
+            </div>
+            <div class="form-row">
+              <button class="btn btn-secondary btn-sm" type="submit">Add Hint</button>
+            </div>
+            <div class="msg" id="hint-msg"></div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Challenges Table -->
+    <div class="panel">
+      <div class="section-tag" style="margin-bottom: 14px;">// ALL CHALLENGES</div>
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>TITLE</th>
+              <th>CAT</th>
+              <th>POINTS</th>
+              <th>MODE</th>
+              <th>STATUS</th>
+              <th>ARTIFACTS &amp; HINTS</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ch in challenges %}
+              <tr>
+                <td>#{{ ch.id }}</td>
+                <td>{{ ch.title }}</td>
+                <td>{{ ch.category }}</td>
+                <td style="color:var(--green);">{{ ch.points }}{% if ch.is_dynamic %} (dyn){% endif %}</td>
+                <td style="color:var(--dim);">{{ ch.flag_type }}</td>
+                <td>
+                  {% if ch.is_hidden %}
+                    <span class="status-badge status-err">HIDDEN</span>
+                  {% else %}
+                    <span class="status-badge status-ok">VISIBLE</span>
+                  {% endif %}
+                </td>
+                <td style="font-size:0.76rem;">
+                  {% for f in ch.files %}
+                    <div>
+                      {{ f.original_filename }}
+                      <button type="button" class="term-pill" data-del-file="{{ f.id }}">x</button>
+                    </div>
+                  {% endfor %}
+                  {% for h in ch.hints %}
+                    <div style="color:var(--muted);">
+                      Hint ({{ h.cost }} pts)
+                      <button type="button" class="term-pill" data-del-hint="{{ h.id }}">x</button>
+                    </div>
+                  {% endfor %}
+                </td>
+                <td>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary btn-sm" data-edit-chal="{{ ch.id }}">Edit</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-toggle-hide="{{ ch.id }}">{{ 'Unhide' if ch.is_hidden else 'Hide' }}</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-chal="{{ ch.id }}">Del</button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: USERS & TEAMS -->
+  <div class="admin-tab-panel" id="tab-users">
+    <div class="panel" style="margin-bottom: 24px;">
+      <div class="section-tag" style="color: {{ 'var(--red)' if pending_users else 'var(--green)' }}; margin-bottom: 14px;">
+        // PENDING ACCOUNT VERIFICATIONS ({{ pending_users | length }})
+      </div>
+      {% if pending_users %}
+        <div class="board-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>CALLSIGN</th>
+                <th>EMAIL</th>
+                <th>TEAM</th>
+                <th>REGISTERED (UTC)</th>
+                <th>ACTION</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for pu in pending_users %}
+                <tr>
+                  <td>#{{ pu.id }}</td>
+                  <td><strong>{{ pu.username }}</strong></td>
+                  <td style="color:var(--dim);">{{ pu.email }}</td>
+                  <td style="color:var(--muted);">{{ pu.team.name if pu.team else '—' }}</td>
+                  <td style="color:var(--dim); font-size:0.75rem;">{{ pu.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                  <td>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-primary btn-sm" data-verify-user="{{ pu.id }}">Verify &amp; Approve</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del-user="{{ pu.id }}">Reject</button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p style="color:var(--muted); font-size:0.86rem;">No registrations awaiting verification.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel" style="margin-bottom: 24px;">
+      <div class="section-tag" style="margin-bottom: 14px;">// REGISTERED USERS</div>
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>CALLSIGN</th>
+              <th>EMAIL</th>
+              <th>ROLE</th>
+              <th>TEAM</th>
+              <th>LAST LOGIN / IP</th>
+              <th>STATUS</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+              {% set last_lg = last_login_map.get(u.id) %}
+              <tr>
+                <td>#{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td style="color:var(--dim);">{{ u.email }}</td>
+                <td>
+                  <span class="status-badge {{ 'status-white' if u.role == 'admin' else 'status-ok' }}">{{ u.role | upper }}</span>
+                </td>
+                <td style="color:var(--muted);">{{ u.team.name if u.team else '—' }}</td>
+                <td style="color:var(--dim); font-size:0.75rem;">
+                  {% if last_lg %}
+                    {{ last_lg.created_at.strftime('%m-%d %H:%M') }} // {{ last_lg.ip_address or '—' }}
+                  {% else %}
+                    Never
+                  {% endif %}
+                </td>
+                <td>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="status-badge {{ 'status-ok' if u.is_verified else 'status-err' }}">{{ 'VERIFIED' if u.is_verified else 'PENDING' }}</span>
+                    {% if u.is_banned %}
+                      <span class="status-badge status-err">SUSPENDED</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    {% if not u.is_verified %}
+                      <button type="button" class="btn btn-primary btn-sm" data-verify-user="{{ u.id }}">Verify</button>
+                    {% elif u.id != current_user.id %}
+                      <button type="button" class="btn btn-secondary btn-sm" data-unverify-user="{{ u.id }}">Unverify</button>
+                    {% endif %}
+                    <button type="button" class="btn btn-secondary btn-sm" data-role-user="{{ u.id }}">{{ 'Demote' if u.role == 'admin' else 'Make Admin' }}</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-reset-pw="{{ u.id }}">Reset PW</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-ban-user="{{ u.id }}">{{ 'Unsuspend' if u.is_banned else 'Suspend' }}</button>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom: 24px;">
+      <div class="section-tag" style="margin-bottom: 14px;">// LOGIN ACTIVITY AUDIT (LAST 150)</div>
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>TIME (UTC)</th>
+              <th>IDENTIFIER</th>
+              <th>STATUS</th>
+              <th>IP ADDRESS</th>
+              <th>USER AGENT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lg in login_logs %}
+              <tr>
+                <td style="color:var(--dim); font-size:0.78rem;">{{ lg.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                <td>{{ lg.identifier }}</td>
+                <td>
+                  {% if lg.success %}
+                    <span class="status-badge status-ok">SUCCESS</span>
+                  {% else %}
+                    <span class="status-badge status-err">FAILED</span>
+                  {% endif %}
+                </td>
+                <td style="color:var(--muted);">{{ lg.ip_address or '—' }}</td>
+                <td style="color:var(--dim); font-size:0.74rem; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ lg.user_agent or '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if teams %}
+    <div class="panel">
+      <div class="section-tag" style="margin-bottom: 14px;">// TEAMS</div>
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>TEAM NAME</th>
+              <th>INVITE CODE</th>
+              <th>MEMBERS</th>
+              <th>STATUS</th>
+              <th>ACTION</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in teams %}
+              <tr>
+                <td>#{{ t.id }}</td>
+                <td>{{ t.name }}</td>
+                <td style="color:var(--green);">{{ t.invite_code }}</td>
+                <td>{{ t.members | length }}</td>
+                <td>
+                  <span class="status-badge {{ 'status-err' if t.is_banned else 'status-ok' }}">{{ 'BANNED' if t.is_banned else 'ACTIVE' }}</span>
+                </td>
+                <td>
+                  <button type="button" class="btn btn-danger btn-sm" data-ban-team="{{ t.id }}">{{ 'Unban' if t.is_banned else 'Ban' }}</button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- TAB 3: SUBMISSIONS LOG -->
+  <div class="admin-tab-panel" id="tab-submissions">
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+        <div class="section-tag" style="margin-bottom:0;">// RECENT SUBMISSIONS AUDIT (LAST 150)</div>
+        <input class="cyber-input" id="sub-search" style="max-width:300px;" placeholder="Filter by user, challenge, flag, IP..." />
+      </div>
+      <div class="board-wrap">
+        <table class="board">
+          <thead>
+            <tr>
+              <th>TIME (UTC)</th>
+              <th>USER</th>
+              <th>CHALLENGE</th>
+              <th>SUBMITTED FLAG</th>
+              <th>RESULT</th>
+              <th>IP</th>
+            </tr>
+          </thead>
+          <tbody id="sub-tbody">
+            {% for s in submissions %}
+              <tr>
+                <td style="color:var(--dim); font-size:0.78rem;">{{ s.submitted_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                <td>{{ s.user.username }}</td>
+                <td>{{ s.challenge.title }}</td>
+                <td style="color:#e4e4e7;">{{ s.submitted_flag }}</td>
+                <td>
+                  {% if s.is_correct %}
+                    <span class="status-badge status-ok">CORRECT</span>
+                  {% else %}
+                    <span class="status-badge status-err">WRONG</span>
+                  {% endif %}
+                </td>
+                <td style="color:var(--dim);">{{ s.ip_address or '—' }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: BROADCAST ALERTS & NOTIFICATIONS -->
+  <div class="admin-tab-panel" id="tab-broadcast">
+    <div class="admin-grid-2">
+      <div class="panel">
+        <div class="section-tag">// BROADCAST ALERT OR NOTIFICATION</div>
+        <form id="broadcast-form" autocomplete="off">
+          <div class="admin-grid-2" style="gap:12px;">
+            <div>
+              <label class="form-label" for="b-kind">Channel</label>
+              <select class="cyber-select" id="b-kind">
+                <option value="alert">Alert (High Priority)</option>
+                <option value="notification">Notification (Announcement)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label" for="b-severity">Color Severity</label>
+              <select class="cyber-select" id="b-severity">
+                <option value="red">Red (Critical / Warning)</option>
+                <option value="green">Green (Success / Live)</option>
+                <option value="white">White (Standard Intel)</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="form-label" for="b-target">Target Operator (Optional)</label>
+          <select class="cyber-select" id="b-target">
+            <option value="">All Operators (Broadcast)</option>
+            {% for u in users %}
+              <option value="{{ u.id }}">{{ u.username }} ({{ u.role }})</option>
+            {% endfor %}
+          </select>
+
+          <label class="form-label" for="b-title">Title</label>
+          <input class="cyber-input" id="b-title" maxlength="150" placeholder="e.g. New Web Challenge Unlocked" required />
+
+          <label class="form-label" for="b-message">Message</label>
+          <textarea class="cyber-textarea" id="b-message" placeholder="Details for students..." required></textarea>
+
+          <div class="form-row">
+            <button class="btn btn-primary btn-sm" type="submit">Send Broadcast</button>
+          </div>
+          <div class="msg" id="broadcast-msg"></div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="section-tag" style="margin-bottom: 14px;">// SENT ALERTS &amp; NOTIFICATIONS</div>
+        <div class="board-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th>TYPE</th>
+                <th>TITLE</th>
+                <th>TIME</th>
+                <th>DEL</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for n in notifications_list %}
+                <tr>
+                  <td>
+                    <span class="status-badge {{ 'status-err' if n.severity == 'red' else ('status-ok' if n.severity == 'green' else 'status-white') }}">
+                      {{ n.kind | upper }}
+                    </span>
+                  </td>
+                  <td>{{ n.title }}</td>
+                  <td style="color:var(--dim); font-size:0.74rem;">{{ n.created_at.strftime('%m-%d %H:%M') }}</td>
+                  <td>
+                    <button type="button" class="btn btn-danger btn-sm" data-del-notif="{{ n.id }}">Del</button>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: CTF CONTROL & AI ASSISTANT -->
+  <div class="admin-tab-panel" id="tab-config">
+    <div class="panel" style="max-width: 720px;">
+      <div class="section-tag">// COMPETITION STATE &amp; AI SETTINGS</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-start-now">Start CTF Now</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-stop-now">End CTF Now</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-timer">Clear Timers</button>
+      </div>
+
+      <form id="config-form" autocomplete="off">
+        <label class="form-label" for="cfg-title">Platform Title</label>
+        <input class="cyber-input" id="cfg-title" value="{{ config.title }}" required />
+
+        <label class="form-label" for="cfg-mode">Competition Mode</label>
+        <select class="cyber-select" id="cfg-mode">
+          <option value="users" {{ 'selected' if config.user_mode == 'users' else '' }}>Individual Users</option>
+          <option value="teams" {{ 'selected' if config.user_mode == 'teams' else '' }}>Teams</option>
+        </select>
+
+        <div class="admin-grid-2" style="gap:14px;">
+          <div>
+            <label class="form-label" for="cfg-start">Start Time (UTC ISO, optional)</label>
+            <input class="cyber-input" id="cfg-start" value="{{ config.start_time.isoformat() if config.start_time else '' }}" placeholder="2026-11-29T10:00:00" />
+          </div>
+          <div>
+            <label class="form-label" for="cfg-end">End Time (UTC ISO, optional)</label>
+            <input class="cyber-input" id="cfg-end" value="{{ config.end_time.isoformat() if config.end_time else '' }}" placeholder="2026-11-29T18:00:00" />
+          </div>
+        </div>
+
+        <div style="margin-top: 16px; display:flex; gap:20px; flex-wrap:wrap;">
+          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem;">
+            <input type="checkbox" id="cfg-paused" {{ 'checked' if config.is_paused else '' }} style="width:auto;" /> Pause CTF Submissions
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem;">
+            <input type="checkbox" id="cfg-frozen" {{ 'checked' if config.is_frozen else '' }} style="width:auto;" /> Freeze Public Scoreboard
+          </label>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-tag" style="color:var(--green);">// OFFICIAL CTF RULES &amp; GUIDELINES</div>
+          <label class="form-label" for="cfg-rules">Rules Shown on Threats &amp; Warnings Page</label>
+          <textarea class="cyber-textarea" id="cfg-rules" rows="6" placeholder="1. One account per operator...">{{ config.ctf_rules or '' }}</textarea>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-tag" style="color:var(--green);">// ANTHROPIC AI HINT ASSISTANT</div>
+          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem; margin-bottom:10px;">
+            <input type="checkbox" id="cfg-ai-enabled" {{ 'checked' if config.ai_hints_enabled else '' }} style="width:auto;" /> Enable AI Hint Assistant Globally
+          </label>
+          <div class="admin-grid-2" style="gap:14px;">
+            <div>
+              <label class="form-label" for="cfg-ai-cost">Points Deducted Per Request</label>
+              <input class="cyber-input" id="cfg-ai-cost" type="number" min="0" value="{{ config.ai_hint_cost }}" />
+            </div>
+            <div>
+              <label class="form-label" for="cfg-ai-limit">Max Requests Per User / Challenge</label>
+              <input class="cyber-input" id="cfg-ai-limit" type="number" min="1" value="{{ config.ai_hint_limit_per_user }}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <button class="btn btn-primary btn-sm" type="submit">Save Configuration</button>
+        </div>
+        <div class="msg" id="config-msg"></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/admin.js"></script>
+{% endblock %}

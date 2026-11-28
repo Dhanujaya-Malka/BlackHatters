@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block page_id %}profile{% endblock %}
+{% block title %}Operator Profile{% endblock %}
+
+{% block content %}
+<div class="arena-shell">
+  <div class="arena-header">
+    <div>
+      <div class="section-tag">// OPERATOR DOSSIER</div>
+      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">{{ current_user.username }}</h1>
+      <div class="sub-green" style="margin-bottom:0;">{{ current_user.email }} // role: {{ current_user.role }}</div>
+    </div>
+
+    <div class="arena-stats">
+      <div class="stat-chip">RANK: <strong>#{{ rank if rank else '—' }}</strong></div>
+      <div class="stat-chip">SCORE: <strong>{{ score }}</strong> PTS</div>
+      <div class="stat-chip">SOLVES: <strong>{{ solves | length }}</strong></div>
+    </div>
+  </div>
+
+  {% if config.user_mode == 'teams' %}
+    <div class="panel" style="margin-bottom: 28px;">
+      <div class="section-tag">// TEAM ASSIGNMENT</div>
+      {% if current_user.team %}
+        <h3 style="margin-bottom: 8px;">Team: {{ current_user.team.name }}</h3>
+        <p style="color: var(--muted); font-family: var(--font-mono); font-size: 0.88rem; margin-bottom: 14px;">
+          Invite Code: <strong style="color: var(--green);">{{ current_user.team.invite_code }}</strong>
+          (Share with teammates so they can join)
+        </p>
+        <div style="color: var(--dim); font-family: var(--font-mono); font-size: 0.82rem;">
+          Members:
+          {% for m in current_user.team.members %}
+            <span class="cyber-tag">{{ m.username }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="admin-grid-2">
+          <form id="team-create-form" autocomplete="off">
+            <label class="form-label" for="t-create-name">Create New Team</label>
+            <input class="cyber-input" id="t-create-name" maxlength="50" placeholder="Team name" required />
+            <div class="form-row">
+              <button class="btn btn-primary btn-sm" type="submit">Create Team</button>
+            </div>
+          </form>
+
+          <form id="team-join-form" autocomplete="off">
+            <label class="form-label" for="t-join-code">Join Existing Team</label>
+            <input class="cyber-input" id="t-join-code" maxlength="64" placeholder="Paste invite code" required />
+            <div class="form-row">
+              <button class="btn btn-secondary btn-sm" type="submit">Join Team</button>
+            </div>
+          </form>
+        </div>
+        <div class="msg" id="team-msg"></div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="panel">
+    <div class="section-tag" style="margin-bottom: 16px;">// SOLVED TARGETS</div>
+    <div class="board-wrap">
+      <table class="board">
+        <thead>
+          <tr>
+            <th>CHALLENGE</th>
+            <th>CATEGORY</th>
+            <th>POINTS</th>
+            <th>SOLVED BY</th>
+            <th>TIMESTAMP (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if solves %}
+            {% for s in solves %}
+              <tr>
+                <td>{{ s.challenge.title }}</td>
+                <td style="color: var(--dim);">{{ s.challenge.category }}</td>
+                <td style="color: var(--green);">{{ s.points }} pts</td>
+                <td style="color: var(--muted);">{{ s.user.username }}</td>
+                <td style="color: var(--dim);">{{ s.solved_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="5" style="color: var(--dim);">No solved challenges recorded yet. Visit the Challenge Arena to begin.</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/profile.js"></script>
+{% endblock %}

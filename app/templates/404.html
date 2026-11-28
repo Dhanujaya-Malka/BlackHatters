@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block page_id %}error{% endblock %}
+{% block title %}{{ status_code | default(404) }} // Signal Lost{% endblock %}
+
+{% block content %}
+<div class="arena-shell" style="min-height: 82vh; display: flex; align-items: center; justify-content: center;">
+  <div class="panel" style="max-width: 620px; width: 100%; text-align: center;">
+    <div class="section-tag">// SIGNAL {{ status_code | default(404) }}</div>
+    <pre class="ascii-art-banner" style="display:inline-block; text-align:left;">
+ _  _    ___  _  _   
+| || |  / _ \| || |  
+| || |_| | | | || |_ 
+|__   _| |_| |__   _|
+   |_|  \___/   |_|  
+    </pre>
+    <h1 style="font-size: 1.7rem; margin-bottom: 12px;">{{ detail | default("Node not found.") }}</h1>
+    <p style="color: var(--muted); font-size: 0.94rem; line-height: 1.6; margin-bottom: 24px;">
+      The requested endpoint <strong>{{ path }}</strong> is unavailable or requires active session clearance.
+    </p>
+    <div class="form-row" style="justify-content: center;">
+      <a href="/" class="btn btn-primary btn-sm">&larr; Return to Base</a>
+      <a href="/#terminal" class="btn btn-secondary btn-sm">Open Terminal</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

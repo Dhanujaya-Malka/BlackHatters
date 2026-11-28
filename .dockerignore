@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.env
+.pytest_cache
+tests
+music
+uploads/*
+!uploads/.gitkeep
