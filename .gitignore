@@ -21,6 +21,7 @@ venv/
 uploads/*
 !uploads/.gitkeep
 music/_full_backup/
+showcase-site/
 
 # OS / Editor
 .DS_Store

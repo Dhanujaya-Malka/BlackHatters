@@ -11,6 +11,9 @@
   const statusEl = document.getElementById("live-status");
   const freezeBanner = document.getElementById("freeze-banner");
   const legendEl = document.getElementById("chart-legend");
+  const onlineStripEl = document.getElementById("live-online-strip");
+  const statChallengersEl = document.getElementById("stat-challengers");
+  const statOnlineEl = document.getElementById("stat-online");
 
   if (!tbody || !seedEl) return;
 
@@ -26,6 +29,43 @@
   ];
 
   let latestData = JSON.parse(seedEl.textContent || "{}");
+  let isFirstRender = true;
+
+  function renderOnlineStrip(rows) {
+    if (!onlineStripEl) return;
+    onlineStripEl.innerHTML = "";
+    const onlineRows = rows.filter((r) => r.is_online);
+    if (onlineRows.length === 0) {
+      const empty = document.createElement("span");
+      empty.style.color = "var(--dim)";
+      empty.style.fontFamily = "var(--font-mono)";
+      empty.style.fontSize = "0.8rem";
+      empty.textContent = "No verified challengers currently online.";
+      onlineStripEl.appendChild(empty);
+      return;
+    }
+
+    onlineRows.forEach((r) => {
+      const chip = document.createElement("div");
+      chip.className = "stat-chip";
+      chip.style.borderColor = "rgba(34, 197, 94, 0.45)";
+
+      const dot = document.createElement("span");
+      dot.className = "pulse-dot";
+      dot.style.marginRight = "6px";
+
+      const name = document.createElement("strong");
+      name.textContent = r.name;
+
+      const pts = document.createElement("span");
+      pts.style.color = "var(--green)";
+      pts.style.marginLeft = "8px";
+      pts.textContent = `${r.score} pts`;
+
+      chip.append(dot, name, pts);
+      onlineStripEl.appendChild(chip);
+    });
+  }
 
   function renderBoard(payload) {
     latestData = payload;
@@ -35,17 +75,32 @@
     if (freezeBanner) {
       freezeBanner.classList.toggle("hidden", !payload.is_frozen);
     }
+    if (statChallengersEl) {
+      statChallengersEl.textContent = String(
+        payload.challengers_total != null ? payload.challengers_total : rows.length
+      );
+    }
+    if (statOnlineEl) {
+      const onlineCount =
+        payload.online_total != null
+          ? payload.online_total
+          : rows.filter((r) => r.is_online).length;
+      statOnlineEl.textContent = String(onlineCount);
+    }
+
+    renderOnlineStrip(rows);
 
     tbody.innerHTML = "";
     if (rows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 6;
+      td.colSpan = 7;
       td.style.color = "var(--dim)";
-      td.textContent = "No active competitors yet. Solve a challenge to claim #01.";
+      td.textContent = "No verified challengers yet. Approved operators appear here live with points.";
       tr.appendChild(td);
       tbody.appendChild(tr);
       drawChart(payload.timeline || []);
+      isFirstRender = false;
       return;
     }
 
@@ -62,6 +117,13 @@
 
       const tdName = document.createElement("td");
       tdName.textContent = r.name + (isMe ? " (you)" : "");
+
+      const tdStatus = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = r.is_online ? "status-badge status-ok" : "status-badge status-white";
+      badge.textContent = r.is_online ? "LIVE ONLINE" : "OFFLINE";
+      if (!r.is_online) badge.style.color = "var(--dim)";
+      tdStatus.appendChild(badge);
 
       const tdSolves = document.createElement("td");
       tdSolves.textContent = String(r.solves_count);
@@ -86,16 +148,21 @@
       tdScore.appendChild(spanScore);
       tdScore.appendChild(bar);
 
-      tr.append(tdRank, tdName, tdSolves, tdHints, tdTime, tdScore);
+      tr.append(tdRank, tdName, tdStatus, tdSolves, tdHints, tdTime, tdScore);
       tbody.appendChild(tr);
 
-      requestAnimationFrame(() => {
-        setTimeout(() => {
-          fill.style.width = `${pct.toFixed(1)}%`;
-        }, 40 + idx * 35);
-      });
+      if (isFirstRender) {
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            fill.style.width = `${pct.toFixed(1)}%`;
+          }, 40 + idx * 35);
+        });
+      } else {
+        fill.style.width = `${pct.toFixed(1)}%`;
+      }
     });
 
+    isFirstRender = false;
     drawChart(payload.timeline || []);
   }
 

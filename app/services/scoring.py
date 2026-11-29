@@ -1,10 +1,10 @@
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from app.models import AIHintLog, CTFConfig, Challenge, HintUnlock, Solve, Team, User
+from app.models import AIHintLog, CTFConfig, Challenge, HintUnlock, Solve, Team, User, UserSession, utcnow
 
 
 def calculate_dynamic_points(challenge: Challenge, solve_count: int) -> int:
@@ -76,11 +76,24 @@ def get_scoreboard_data(
     if config.is_frozen and config.frozen_at and not include_frozen_live:
         cutoff = config.frozen_at
 
+    online_cutoff = utcnow() - timedelta(seconds=90)
+    online_user_ids = {
+        row[0]
+        for row in db.query(UserSession.user_id)
+        .filter(
+            UserSession.is_active.is_(True),
+            UserSession.last_seen_at >= online_cutoff,
+        )
+        .distinct()
+        .all()
+    }
+
     rows: List[Dict[str, Any]] = []
 
     if config.user_mode == "teams":
         teams = db.query(Team).filter(Team.is_banned.is_(False)).all()
         for team in teams:
+            verified_members = [m for m in team.members if not m.is_banned and m.is_verified]
             solves_q = db.query(Solve).filter(Solve.team_id == team.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.team_id == team.id)
             ai_q = db.query(AIHintLog).filter(AIHintLog.team_id == team.id)
@@ -90,8 +103,12 @@ def get_scoreboard_data(
                 ai_q = ai_q.filter(AIHintLog.created_at <= cutoff)
 
             solves = solves_q.all()
+            if len(verified_members) == 0 and len(solves) == 0:
+                continue
+
             hints = hints_q.all()
             ais = ai_q.all()
+            online_members = sum(1 for m in verified_members if m.id in online_user_ids)
 
             score = sum(s.points for s in solves) - sum(h.cost for h in hints) - sum(a.cost for a in ais)
             last_solve = max((s.solved_at for s in solves), default=None)
@@ -102,12 +119,18 @@ def get_scoreboard_data(
                 "score": score,
                 "solves_count": len(solves),
                 "hints_cost": sum(h.cost for h in hints) + sum(a.cost for a in ais),
+                "is_online": online_members > 0,
+                "online_count": online_members,
                 "last_solve": last_solve,
                 "last_solve_iso": last_solve.isoformat() + "Z" if last_solve else None,
                 "created_at": team.created_at,
             })
     else:
-        all_users = db.query(User).filter(User.is_banned.is_(False)).all()
+        all_users = (
+            db.query(User)
+            .filter(User.is_banned.is_(False), User.is_verified.is_(True))
+            .all()
+        )
         for u in all_users:
             solves_q = db.query(Solve).filter(Solve.user_id == u.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == u.id)
@@ -123,6 +146,7 @@ def get_scoreboard_data(
 
             hints = hints_q.all()
             ais = ai_q.all()
+            is_online = u.id in online_user_ids
 
             score = sum(s.points for s in solves) - sum(h.cost for h in hints) - sum(a.cost for a in ais)
             last_solve = max((s.solved_at for s in solves), default=None)
@@ -134,6 +158,8 @@ def get_scoreboard_data(
                 "score": score,
                 "solves_count": len(solves),
                 "hints_cost": sum(h.cost for h in hints) + sum(a.cost for a in ais),
+                "is_online": is_online,
+                "online_count": 1 if is_online else 0,
                 "last_solve": last_solve,
                 "last_solve_iso": last_solve.isoformat() + "Z" if last_solve else None,
                 "created_at": u.created_at,

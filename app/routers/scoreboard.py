@@ -20,11 +20,14 @@ def _build_scoreboard_payload(db: Session, config: CTFConfig, user: User) -> dic
     board = get_scoreboard_data(db, config)
     timeline = get_scoreboard_timeline(db, config, top_n=8)
     my_entity_id = user.team_id if config.user_mode == "teams" else user.id
+    online_total = sum(1 for row in board if row.get("is_online"))
     return {
         "is_frozen": config.is_frozen,
         "is_paused": config.is_paused,
         "user_mode": config.user_mode,
         "my_entity_id": my_entity_id,
+        "challengers_total": len(board),
+        "online_total": online_total,
         "scoreboard": [
             {
                 "rank": row["rank"],
@@ -33,6 +36,8 @@ def _build_scoreboard_payload(db: Session, config: CTFConfig, user: User) -> dic
                 "score": row["score"],
                 "solves_count": row["solves_count"],
                 "hints_cost": row["hints_cost"],
+                "is_online": bool(row.get("is_online")),
+                "online_count": int(row.get("online_count", 0)),
                 "last_solve": row["last_solve_iso"],
             }
             for row in board
@@ -101,7 +106,7 @@ async def api_scoreboard_stream(
             finally:
                 db.close()
 
-            await asyncio.sleep(4)
+            await asyncio.sleep(1.5)
 
     return StreamingResponse(
         event_generator(),

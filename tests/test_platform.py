@@ -864,3 +864,39 @@ def test_registration_requires_admin_verification_and_reject(client, db_session_
 
     blocked, _ = login_user(client, "pending_op", "PendingPass123!")
     assert blocked.status_code == 403
+
+
+def test_scoreboard_shows_verified_zero_pts_and_live_online_status(client):
+    # Pending user must NOT appear on scoreboard before admin verification
+    csrf = get_csrf(client)
+    reg_p = client.post(
+        "/api/auth/register",
+        json={"username": "wait_op", "email": "wait@test.local", "password": "WaitPass123!"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert reg_p.status_code == 200
+
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+    board_before = client.get("/api/scoreboard").json()["scoreboard"]
+    assert not any(r["name"] == "wait_op" for r in board_before)
+
+    # Once verified and logged in with 0 pts, operator appears live on scoreboard
+    users = client.get("/api/admin/users").json()["users"]
+    wid = next(u["id"] for u in users if u["username"] == "wait_op")
+    assert client.post(f"/api/admin/users/{wid}/verify", headers={"X-CSRF-Token": csrf_adm}).status_code == 200
+
+    with TestClient(app) as op_client:
+        ok, op_csrf = login_user(op_client, "wait_op", "WaitPass123!")
+        assert ok.status_code == 200
+        payload_on = op_client.get("/api/scoreboard").json()
+        row_on = next(r for r in payload_on["scoreboard"] if r["name"] == "wait_op")
+        assert row_on["score"] == 0
+        assert row_on["is_online"] is True
+        assert payload_on["online_total"] >= 1
+
+        # Logout flips live status to offline
+        assert op_client.post("/api/auth/logout", headers={"X-CSRF-Token": op_csrf}).status_code == 200
+
+    payload_off = client.get("/api/scoreboard").json()
+    row_off = next(r for r in payload_off["scoreboard"] if r["name"] == "wait_op")
+    assert row_off["is_online"] is False

@@ -197,7 +197,7 @@ def touch_session_and_check_concurrent(
     if cur:
         if not cur.is_active:
             return
-        if (now - cur.last_seen_at).total_seconds() >= 25:
+        if (now - cur.last_seen_at).total_seconds() >= 12:
             cur.last_seen_at = now
             db.commit()
     else:

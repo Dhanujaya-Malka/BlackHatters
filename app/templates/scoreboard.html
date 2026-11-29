@@ -13,6 +13,8 @@
 
     <div class="arena-stats">
       <div class="stat-chip">MODE: <strong>{{ config.user_mode | upper }}</strong></div>
+      <div class="stat-chip">CHALLENGERS: <strong id="stat-challengers">{{ payload.challengers_total }}</strong></div>
+      <div class="stat-chip">LIVE ONLINE: <strong id="stat-online" style="color: var(--green);">{{ payload.online_total }}</strong></div>
       <div class="stat-chip" id="live-status" style="color: var(--green);">LIVE STREAM // CONNECTING</div>
     </div>
   </div>
@@ -21,6 +23,12 @@
     <div class="msg err" style="margin-top:0;">
       SCOREBOARD FROZEN :: Displayed rankings are locked at the freeze checkpoint. Submissions still count behind the scenes.
     </div>
+  </div>
+
+  <!-- Live Online Challengers Strip -->
+  <div class="panel" style="margin-bottom: 24px;">
+    <div class="section-tag" style="color: var(--green); margin-bottom: 10px;">// LIVE ONLINE CHALLENGERS &amp; POINTS</div>
+    <div id="live-online-strip" style="display:flex; gap:10px; flex-wrap:wrap;"></div>
   </div>
 
   <!-- Rank Graph Over Time -->
@@ -38,6 +46,7 @@
           <tr>
             <th>RANK</th>
             <th>{{ 'TEAM' if config.user_mode == 'teams' else 'CALLSIGN' }}</th>
+            <th>STATUS</th>
             <th>SOLVES</th>
             <th>HINT COST</th>
             <th>LAST SOLVE (UTC)</th>

@@ -222,6 +222,28 @@
     }
   });
 
+  function isHomeRoute() {
+    return window.location.pathname === "/";
+  }
+
+  function syncRouteAudio() {
+    if (isHomeRoute()) {
+      if (tracks.length > 0) {
+        audioWrap.classList.remove("hidden");
+        if (wantPlay && audio.paused) {
+          attemptPlay();
+        }
+      }
+    } else {
+      audioWrap.classList.add("hidden");
+      if (!audio.paused) {
+        saveState();
+        audio.pause();
+        updateUI();
+      }
+    }
+  }
+
   async function init() {
     try {
       const resp = await fetch("/api/audio/playlist", { credentials: "same-origin" });
@@ -232,13 +254,22 @@
         audioWrap.classList.add("hidden");
         return;
       }
-      audioWrap.classList.remove("hidden");
       if (trackIdx >= tracks.length) trackIdx = 0;
-      loadTrack(trackIdx, wantPlay);
+      if (isHomeRoute()) {
+        audioWrap.classList.remove("hidden");
+        loadTrack(trackIdx, wantPlay);
+      } else {
+        audioWrap.classList.add("hidden");
+        loadTrack(trackIdx, false);
+      }
     } catch {
       audioWrap.classList.add("hidden");
     }
   }
+
+  const pageObserver = new MutationObserver(() => syncRouteAudio());
+  pageObserver.observe(document.body, { attributes: true, attributeFilter: ["data-page"] });
+  window.addEventListener("popstate", syncRouteAudio);
 
   init();
 })();
