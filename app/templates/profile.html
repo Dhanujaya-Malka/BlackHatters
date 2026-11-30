@@ -5,16 +5,52 @@
 
 {% block content %}
 <div class="arena-shell">
-  <div class="arena-header">
-    <div>
-      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">{{ current_user.username }}</h1>
-      <div class="sub-green" style="margin-bottom:0;">{{ current_user.email }} // role: {{ current_user.role }}</div>
+  <!-- Profile Hero (Background Banner + Avatar + Upload Controls) -->
+  <div class="profile-hero" id="profile-hero">
+    <div
+      class="profile-banner"
+      id="profile-banner-preview"
+      {% if current_user.banner_url %}style="background-image: url('{{ current_user.banner_url }}');"{% endif %}
+    >
+      <div class="profile-banner-overlay"></div>
     </div>
 
-    <div class="arena-stats">
-      <div class="stat-chip">RANK: <strong>#{{ rank if rank else '—' }}</strong></div>
-      <div class="stat-chip">SCORE: <strong>{{ score }}</strong> PTS</div>
-      <div class="stat-chip">SOLVES: <strong>{{ solves | length }}</strong></div>
+    <div class="profile-hero-body">
+      <div class="profile-avatar-wrap">
+        {% if current_user.avatar_url %}
+          <img src="{{ current_user.avatar_url }}" alt="{{ current_user.username }}" class="profile-avatar-img" id="profile-avatar-img" />
+        {% else %}
+          <div class="profile-avatar-fallback" id="profile-avatar-fallback">{{ current_user.username[0] | upper }}</div>
+        {% endif %}
+      </div>
+
+      <div class="profile-hero-info">
+        <h1 style="font-size: clamp(1.8rem, 4vw, 2.8rem); margin: 0;">{{ current_user.username }}</h1>
+        <div class="sub-green" style="margin: 4px 0 12px;">{{ current_user.email }} // role: {{ current_user.role }}</div>
+        <div class="profile-media-actions">
+          <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+            Upload Profile Photo
+            <input type="file" id="avatar-file-input" accept=".png,.jpg,.jpeg,.webp,.gif" class="hidden" />
+          </label>
+          {% if current_user.avatar_url %}
+            <button type="button" class="btn btn-danger btn-sm" id="btn-remove-avatar">Remove Photo</button>
+          {% endif %}
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+            Upload Background
+            <input type="file" id="banner-file-input" accept=".png,.jpg,.jpeg,.webp,.gif" class="hidden" />
+          </label>
+          {% if current_user.banner_url %}
+            <button type="button" class="btn btn-danger btn-sm" id="btn-remove-banner">Remove Background</button>
+          {% endif %}
+        </div>
+        <div class="msg" id="media-msg" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="arena-stats" style="margin-left:auto;">
+        <div class="stat-chip">RANK: <strong>#{{ rank if rank else '—' }}</strong></div>
+        <div class="stat-chip">SCORE: <strong>{{ score }}</strong> PTS</div>
+        <div class="stat-chip">SOLVES: <strong>{{ solves | length }}</strong></div>
+      </div>
     </div>
   </div>
 
@@ -93,5 +129,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/profile.js"></script>
+<script src="/static/js/profile.js?v=20261130d"></script>
 {% endblock %}

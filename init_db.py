@@ -26,6 +26,14 @@ def init_db():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN NOT NULL DEFAULT 1"))
             print("[+] Migrated users: added is_verified column.")
+        if "avatar_url" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(255)"))
+            print("[+] Migrated users: added avatar_url column.")
+        if "banner_url" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN banner_url VARCHAR(255)"))
+            print("[+] Migrated users: added banner_url column.")
     print("[+] Database tables ready.")
 
     db = SessionLocal()

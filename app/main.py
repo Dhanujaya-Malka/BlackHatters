@@ -21,6 +21,17 @@ from app.services.threat_detector import detect_bot_or_ai_ua, record_threat
 # Ensure schema tables and uploads folder exist
 Base.metadata.create_all(bind=engine)
 os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+os.makedirs("app/static/uploads/profiles", exist_ok=True)
+os.makedirs("app/static/uploads/events", exist_ok=True)
+
+from sqlalchemy import inspect as _sa_inspect, text as _sa_text
+_insp = _sa_inspect(engine)
+if "users" in _insp.get_table_names():
+    _ucols = {c["name"] for c in _insp.get_columns("users")}
+    for _col in ("avatar_url", "banner_url"):
+        if _col not in _ucols:
+            with engine.begin() as _conn:
+                _conn.execute(_sa_text(f"ALTER TABLE users ADD COLUMN {_col} VARCHAR(255)"))
 
 app = FastAPI(
     title=settings.APP_NAME,

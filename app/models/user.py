@@ -35,6 +35,8 @@ class User(Base):
     role = Column(String(20), default="user", nullable=False)  # "user" or "admin"
     is_verified = Column(Boolean, default=False, nullable=False)
     is_banned = Column(Boolean, default=False, nullable=False)
+    avatar_url = Column(String(255), nullable=True)
+    banner_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
     team_id = Column(Integer, ForeignKey("teams.id", ondelete="SET NULL"), nullable=True)

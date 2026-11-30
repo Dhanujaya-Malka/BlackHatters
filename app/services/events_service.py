@@ -79,3 +79,36 @@ def delete_event_poster(image_url: Optional[str]) -> None:
     target = EVENT_POSTER_DIR / filename
     if target.is_file():
         target.unlink(missing_ok=True)
+
+
+PROFILE_MEDIA_DIR = Path("app/static/uploads/profiles")
+MAX_PROFILE_MEDIA_BYTES = 8 * 1024 * 1024  # 8 MB
+
+
+async def save_user_media(file: UploadFile, kind: str) -> str:
+    """Validate and save a user avatar or banner image under /static/uploads/profiles/."""
+    orig = file.filename or "image.png"
+    ext = Path(orig).suffix.lower()
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Image must be PNG, JPG, WEBP, or GIF.")
+
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+    if len(data) > MAX_PROFILE_MEDIA_BYTES:
+        raise HTTPException(status_code=400, detail="Image exceeds 8 MB limit.")
+
+    PROFILE_MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{kind}_{uuid.uuid4().hex}{ext}"
+    (PROFILE_MEDIA_DIR / name).write_bytes(data)
+    return f"/static/uploads/profiles/{name}"
+
+
+def delete_user_media(image_url: Optional[str]) -> None:
+    """Delete a previously uploaded user avatar/banner under /static/uploads/profiles/."""
+    if not image_url or not image_url.startswith("/static/uploads/profiles/"):
+        return
+    filename = Path(image_url).name
+    target = PROFILE_MEDIA_DIR / filename
+    if target.is_file():
+        target.unlink(missing_ok=True)

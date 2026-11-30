@@ -2,7 +2,7 @@ import re
 import secrets
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -17,6 +17,7 @@ from app.dependencies import (
     require_user_page,
 )
 from app.models import CTFConfig, LoginLog, Solve, Team, User
+from app.services.events_service import delete_user_media, save_user_media
 from app.services.notifications_service import create_event
 from app.services.rate_limit import get_client_ip, limiter
 from app.services.scoring import get_entity_score, get_scoreboard_data
@@ -394,3 +395,47 @@ async def api_manage_team(
         return {"ok": True, "team_name": team.name}
 
     raise HTTPException(status_code=400, detail="Invalid team action.")
+
+
+@router.post("/api/profile/media")
+async def api_upload_profile_media(
+    kind: str = Form(...),
+    file: UploadFile = File(...),
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if kind not in ("avatar", "banner"):
+        raise HTTPException(status_code=400, detail="Media kind must be 'avatar' or 'banner'.")
+
+    new_url = await save_user_media(file, kind)
+    if kind == "avatar":
+        delete_user_media(user.avatar_url)
+        user.avatar_url = new_url
+    else:
+        delete_user_media(user.banner_url)
+        user.banner_url = new_url
+
+    db.commit()
+    return {"ok": True, "kind": kind, "url": new_url}
+
+
+@router.delete("/api/profile/media/{kind}")
+async def api_delete_profile_media(
+    kind: str,
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if kind not in ("avatar", "banner"):
+        raise HTTPException(status_code=400, detail="Media kind must be 'avatar' or 'banner'.")
+
+    if kind == "avatar":
+        delete_user_media(user.avatar_url)
+        user.avatar_url = None
+    else:
+        delete_user_media(user.banner_url)
+        user.banner_url = None
+
+    db.commit()
+    return {"ok": True, "kind": kind}

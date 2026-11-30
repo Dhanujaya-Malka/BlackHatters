@@ -31,11 +31,19 @@
   let latestData = JSON.parse(seedEl.textContent || "{}");
   let isFirstRender = true;
 
-  function makeAvatar(name, isOnline, small) {
+  function makeAvatar(name, isOnline, small, avatarUrl) {
     const av = document.createElement("div");
     av.className = small ? "av av-sm" : "av";
-    const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
-    av.appendChild(document.createTextNode(initial));
+    if (avatarUrl) {
+      const img = document.createElement("img");
+      img.className = "av-img";
+      img.src = avatarUrl;
+      img.alt = name || "Operator";
+      av.appendChild(img);
+    } else {
+      const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
+      av.appendChild(document.createTextNode(initial));
+    }
     const dot = document.createElement("i");
     if (!isOnline) dot.className = "off";
     dot.title = isOnline ? "Online now" : "Offline";
@@ -59,13 +67,16 @@
 
     topFive.forEach((r, idx) => {
       const card = document.createElement("div");
-      card.className = "sb-card" + (idx === 0 ? " first" : "");
+      card.className = "sb-card" + (idx === 0 ? " first" : "") + (r.banner_url ? " has-banner" : "");
+      if (r.banner_url) {
+        card.style.backgroundImage = `linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.88) 100%), url("${r.banner_url}")`;
+      }
 
       const rk = document.createElement("span");
       rk.className = "sb-rk";
       rk.textContent = `#${r.rank}`;
 
-      const av = makeAvatar(r.name, r.is_online, false);
+      const av = makeAvatar(r.name, r.is_online, false, r.avatar_url);
 
       const nm = document.createElement("div");
       nm.className = "sb-nm";
@@ -135,7 +146,7 @@
       const tdName = document.createElement("td");
       const who = document.createElement("div");
       who.className = "who-cell";
-      who.appendChild(makeAvatar(r.name, r.is_online, true));
+      who.appendChild(makeAvatar(r.name, r.is_online, true, r.avatar_url));
       const label = document.createElement("span");
       label.textContent = r.name + (isMe ? " (you)" : "");
       who.appendChild(label);
