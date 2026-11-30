@@ -87,6 +87,13 @@
             <option value="regex">Regex (Full Match)</option>
           </select>
 
+          <label class="form-label" for="c-expires-at">Expires At (Optional)</label>
+          <div style="display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center;">
+            <input class="cyber-input" id="c-expires-at" type="datetime-local" />
+            <button type="button" class="btn btn-secondary btn-sm" id="c-exp-5d">+5 Days</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="c-exp-clear">Clear</button>
+          </div>
+
           <div style="margin-top: 14px; display:flex; gap:18px; flex-wrap:wrap;">
             <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
               <input type="checkbox" id="c-hidden" style="width:auto;" /> Hidden
@@ -193,6 +200,7 @@
               <th>CAT</th>
               <th>POINTS</th>
               <th>MODE</th>
+              <th>EXPIRES</th>
               <th>STATUS</th>
               <th>ARTIFACTS &amp; HINTS</th>
               <th>ACTIONS</th>
@@ -206,6 +214,9 @@
                 <td>{{ ch.category }}</td>
                 <td style="color:var(--green);">{{ ch.points }}{% if ch.is_dynamic %} (dyn){% endif %}</td>
                 <td style="color:var(--dim);">{{ ch.flag_type }}</td>
+                <td style="color:var(--dim); font-size:0.74rem; white-space:nowrap;">
+                  {{ ch.expires_at.strftime('%Y-%m-%d %H:%M UTC') if ch.expires_at else 'Never' }}
+                </td>
                 <td>
                   {% if ch.is_hidden %}
                     <span class="status-badge status-err">HIDDEN</span>
@@ -761,5 +772,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/admin.js?v=20261130c"></script>
+<script src="/static/js/admin.js?v=20261201a"></script>
 {% endblock %}

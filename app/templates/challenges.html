@@ -54,6 +54,9 @@
               <div class="cat">{{ ch.category | upper }}</div>
               <h3>{{ ch.title }}</h3>
               <p>{{ ch.summary }}</p>
+              {% if ch.expires_at_iso %}
+                <div class="chal-exp" data-exp="{{ ch.expires_at_iso }}"></div>
+              {% endif %}
               <div class="chal-footer">
                 <span class="pt">{{ ch.points }} PTS</span>
                 <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
@@ -75,7 +78,8 @@
   <div class="panel">
     <div class="section-tag" id="m-cat"></div>
     <h2 id="m-title" style="margin-bottom: 6px; font-size: 1.55rem;"></h2>
-    <div id="m-dynamic" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); margin-bottom: 14px;"></div>
+    <div id="m-dynamic" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); margin-bottom: 6px;"></div>
+    <div id="m-exp" class="chal-exp hidden" style="margin-bottom: 12px;"></div>
     <p id="m-desc" style="color: var(--muted); line-height: 1.65; white-space: pre-wrap;"></p>
 
     <div class="modal-section hidden" id="m-files-section">
@@ -129,5 +133,5 @@
 
 {% block scripts %}
 <script src="/static/js/ascii-portrait.js"></script>
-<script src="/static/js/challenges.js"></script>
+<script src="/static/js/challenges.js?v=20261201a"></script>
 {% endblock %}

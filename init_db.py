@@ -3,9 +3,10 @@ Database initialization and starter seed script for BlackHatters CTF.
 Creates all tables, default CTFConfig, initial admin user, and sample challenges (if empty).
 """
 import os
+from datetime import timedelta
 from sqlalchemy import inspect, text
 from app.database import Base, engine, SessionLocal
-from app.models import CTFConfig, Challenge, Hint, Notification, User
+from app.models import CTFConfig, Challenge, Hint, Notification, User, utcnow
 from app.services.security import hash_password
 from app.services.threat_detector import DEFAULT_CTF_RULES
 
@@ -34,6 +35,14 @@ def init_db():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN banner_url VARCHAR(255)"))
             print("[+] Migrated users: added banner_url column.")
+    if "challenges" in insp.get_table_names():
+        ccols = {c["name"] for c in insp.get_columns("challenges")}
+        if "expires_at" not in ccols:
+            default_exp = utcnow() + timedelta(days=5)
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
+                conn.execute(text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": default_exp})
+            print("[+] Migrated challenges: added expires_at (+5 days for existing challenges).")
     print("[+] Database tables ready.")
 
     db = SessionLocal()

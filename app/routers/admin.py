@@ -69,6 +69,7 @@ class ChallengePayload(BaseModel):
     flag_type: str = Field(default="static")  # static, case_insensitive, regex
     is_hidden: bool = False
     ai_hint_enabled: bool = True
+    expires_at: Optional[str] = None
     hints: Optional[List[InlineHintPayload]] = None
 
 
@@ -199,6 +200,7 @@ def api_admin_get_challenge(
         "flag_type": ch.flag_type,
         "is_hidden": ch.is_hidden,
         "ai_hint_enabled": ch.ai_hint_enabled,
+        "expires_at": (ch.expires_at.isoformat() + "Z") if ch.expires_at else "",
         "files": [
             {"id": f.id, "name": f.original_filename, "size": f.file_size}
             for f in ch.files
@@ -231,6 +233,7 @@ async def api_admin_create_challenge(
         flag_type=payload.flag_type,
         is_hidden=payload.is_hidden,
         ai_hint_enabled=payload.ai_hint_enabled,
+        expires_at=_parse_iso_dt(payload.expires_at),
     )
     db.add(ch)
     db.commit()
@@ -267,6 +270,7 @@ async def api_admin_update_challenge(
     ch.flag_type = payload.flag_type
     ch.is_hidden = payload.is_hidden
     ch.ai_hint_enabled = payload.ai_hint_enabled
+    ch.expires_at = _parse_iso_dt(payload.expires_at)
 
     if ch.is_dynamic:
         sync_challenge_points(db, ch)
@@ -740,6 +744,7 @@ async def api_admin_bulk_import_challenges(
                 flag_type=str(item.get("flag_type") or "static").strip(),
                 is_hidden=is_hid,
                 ai_hint_enabled=ai_en,
+                expires_at=str(item.get("expires_at") or "").strip() or None,
             )
             _validate_challenge_fields(payload)
         except Exception as exc:
@@ -759,6 +764,7 @@ async def api_admin_bulk_import_challenges(
             flag_type=payload.flag_type,
             is_hidden=payload.is_hidden,
             ai_hint_enabled=payload.ai_hint_enabled,
+            expires_at=_parse_iso_dt(payload.expires_at),
         )
         db.add(ch)
         db.flush()

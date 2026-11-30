@@ -20,6 +20,7 @@ from app.models import (
     HintUnlock,
     Solve,
     User,
+    utcnow,
 )
 from app.services.ai_hints import request_ai_hint
 from app.services.file_service import safe_resolve_upload_path
@@ -84,6 +85,7 @@ def challenges_page(
             "is_hidden": ch.is_hidden,
             "solved": ch.id in solved_ids,
             "solves_count": solve_count,
+            "expires_at_iso": (ch.expires_at.isoformat() + "Z") if ch.expires_at else None,
             "summary": (ch.description[:95] + "...") if len(ch.description) > 95 else ch.description,
         })
 
@@ -127,6 +129,15 @@ def get_challenge_detail(
     ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
+
+    if ch.expires_at and ch.expires_at <= utcnow():
+        return {
+            "correct": False,
+            "message": "This challenge has expired. Submissions are closed.",
+            "points_awarded": 0,
+            "challenge_points": ch.points,
+            "user_score": get_entity_score(db, user, config),
+        }
 
     solved_ids = _get_solved_challenge_ids(db, user, config)
     unlocked_hint_ids = _get_unlocked_hint_ids(db, user, config)
@@ -172,6 +183,8 @@ def get_challenge_detail(
         "min_points": ch.min_points if ch.is_dynamic else ch.points,
         "solved": ch.id in solved_ids,
         "solves_count": solve_count,
+        "expires_at": (ch.expires_at.isoformat() + "Z") if ch.expires_at else None,
+        "is_expired": bool(ch.expires_at and ch.expires_at <= utcnow()),
         "files": files_payload,
         "hints": hints_payload,
         "ai_assistant": {
@@ -207,6 +220,15 @@ async def submit_flag(
     ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
+
+    if ch.expires_at and ch.expires_at <= utcnow():
+        return {
+            "correct": False,
+            "message": "This challenge has expired. Submissions are closed.",
+            "points_awarded": 0,
+            "challenge_points": ch.points,
+            "user_score": get_entity_score(db, user, config),
+        }
 
     ip_addr = get_client_ip(request)
     is_correct, message, awarded = process_flag_submission(

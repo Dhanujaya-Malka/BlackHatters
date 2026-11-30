@@ -25,6 +25,8 @@ os.makedirs("app/static/uploads/profiles", exist_ok=True)
 os.makedirs("app/static/uploads/events", exist_ok=True)
 
 from sqlalchemy import inspect as _sa_inspect, text as _sa_text
+from datetime import timedelta as _timedelta
+from app.models import utcnow as _utcnow
 _insp = _sa_inspect(engine)
 if "users" in _insp.get_table_names():
     _ucols = {c["name"] for c in _insp.get_columns("users")}
@@ -32,6 +34,13 @@ if "users" in _insp.get_table_names():
         if _col not in _ucols:
             with engine.begin() as _conn:
                 _conn.execute(_sa_text(f"ALTER TABLE users ADD COLUMN {_col} VARCHAR(255)"))
+if "challenges" in _insp.get_table_names():
+    _ccols = {c["name"] for c in _insp.get_columns("challenges")}
+    if "expires_at" not in _ccols:
+        _default_exp = _utcnow() + _timedelta(days=5)
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
+            _conn.execute(_sa_text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": _default_exp})
 
 app = FastAPI(
     title=settings.APP_NAME,

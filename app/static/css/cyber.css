@@ -3462,3 +3462,27 @@ body.has-sidebar .nav-operator-chip {
   flex-wrap: wrap;
   align-items: center;
 }
+
+.chal-exp {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: #ffb347;
+  border: 1px solid rgba(255, 179, 71, 0.35);
+  background: rgba(255, 179, 71, 0.08);
+  padding: 3px 8px;
+  border-radius: 6px;
+  margin-top: 8px;
+}
+
+.chal-exp.urgent {
+  color: #ff8c42;
+  border-color: rgba(255, 140, 66, 0.55);
+}
+
+.chal-exp.expired {
+  color: #ff4d5e;
+  border-color: rgba(255, 77, 94, 0.55);
+  background: rgba(255, 77, 94, 0.1);
+}

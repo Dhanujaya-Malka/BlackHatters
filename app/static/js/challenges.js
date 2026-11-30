@@ -13,6 +13,39 @@
   const userScoreEl = document.getElementById("user-score");
   const solvedCountEl = document.getElementById("solved-count");
 
+  function formatExpiryText(iso) {
+    if (!iso) return { text: "", expired: false, urgent: false };
+    const diff = new Date(iso).getTime() - Date.now();
+    if (!Number.isFinite(diff)) return { text: "", expired: false, urgent: false };
+    if (diff <= 0) return { text: "EXPIRED", expired: true, urgent: false };
+    const totalSec = Math.floor(diff / 1000);
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const parts = [];
+    if (d > 0) parts.push(`${d}d`);
+    if (h > 0 || d > 0) parts.push(`${h}h`);
+    parts.push(`${m}m`);
+    if (d === 0) parts.push(`${s}s`);
+    return {
+      text: `EXPIRES IN ${parts.join(" ")}`,
+      expired: false,
+      urgent: d === 0 && h < 12,
+    };
+  }
+
+  function tickExpiries() {
+    document.querySelectorAll(".chal-exp[data-exp]").forEach((el) => {
+      const info = formatExpiryText(el.getAttribute("data-exp"));
+      el.textContent = info.text;
+      el.classList.toggle("expired", info.expired);
+      el.classList.toggle("urgent", info.urgent);
+    });
+  }
+  tickExpiries();
+  setInterval(tickExpiries, 1000);
+
   /* Category Filter Pills */
   document.querySelectorAll(".filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
@@ -57,6 +90,21 @@
       dynInfo.textContent = data.is_dynamic
         ? `Dynamic Scoring: starts at ${data.initial_points} pts, decays down to ${data.min_points} pts.`
         : "Static Scoring";
+    }
+
+    const expEl = document.getElementById("m-exp");
+    if (expEl) {
+      if (data.expires_at) {
+        expEl.setAttribute("data-exp", data.expires_at);
+        const info = formatExpiryText(data.expires_at);
+        expEl.textContent = info.text;
+        expEl.classList.remove("hidden");
+        expEl.classList.toggle("expired", info.expired);
+        expEl.classList.toggle("urgent", info.urgent);
+      } else {
+        expEl.removeAttribute("data-exp");
+        expEl.classList.add("hidden");
+      }
     }
 
     if (userScoreEl) userScoreEl.textContent = String(data.user_score);

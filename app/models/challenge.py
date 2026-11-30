@@ -26,6 +26,7 @@ class Challenge(Base):
     # Visibility & AI hints
     is_hidden = Column(Boolean, default=False, nullable=False)
     ai_hint_enabled = Column(Boolean, default=True, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
     files = relationship("ChallengeFile", back_populates="challenge", cascade="all, delete-orphan")

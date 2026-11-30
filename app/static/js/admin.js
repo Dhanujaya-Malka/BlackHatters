@@ -127,6 +127,27 @@
     addHintRowBtn.addEventListener("click", () => addInlineHintRow("", 10));
   }
 
+  const expInput = document.getElementById("c-expires-at");
+  const exp5dBtn = document.getElementById("c-exp-5d");
+  const expClearBtn = document.getElementById("c-exp-clear");
+
+  function toLocalInputVal(dateObj) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+  }
+
+  if (exp5dBtn && expInput) {
+    exp5dBtn.addEventListener("click", () => {
+      const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+      expInput.value = toLocalInputVal(d);
+    });
+  }
+  if (expClearBtn && expInput) {
+    expClearBtn.addEventListener("click", () => {
+      expInput.value = "";
+    });
+  }
+
   function resetChallengeForm() {
     if (!chalForm) return;
     chalForm.reset();
@@ -163,6 +184,7 @@
         flag_type: document.getElementById("c-flag-type").value,
         is_hidden: document.getElementById("c-hidden").checked,
         ai_hint_enabled: document.getElementById("c-ai").checked,
+        expires_at: expInput && expInput.value ? new Date(expInput.value).toISOString() : "",
         hints: inlineHints.length ? inlineHints : null,
       };
 
@@ -213,6 +235,9 @@
         document.getElementById("c-flag-type").value = ch.flag_type;
         document.getElementById("c-hidden").checked = ch.is_hidden;
         document.getElementById("c-ai").checked = ch.ai_hint_enabled;
+        if (expInput) {
+          expInput.value = ch.expires_at ? toLocalInputVal(new Date(ch.expires_at)) : "";
+        }
         document.getElementById("c-submit-btn").textContent = "Update Challenge";
         if (resetEditBtn) resetEditBtn.classList.remove("hidden");
         syncDynFields();
