@@ -628,6 +628,87 @@
   const eventMsg = document.getElementById("event-msg");
   const evResetBtn = document.getElementById("ev-reset-btn");
   const evRemoveWrap = document.getElementById("ev-remove-img-wrap");
+  const evTypePreset = document.getElementById("ev-type-preset");
+  const evMemberChips = document.getElementById("ev-member-chips");
+  const evTeamSlotsHidden = document.getElementById("ev-team-slots");
+  const evUserPick = document.getElementById("ev-user-pick");
+  const evCustomMember = document.getElementById("ev-custom-member");
+  const evAddMemberBtn = document.getElementById("ev-add-member-btn");
+  let evMembers = [];
+
+  function renderEventMembers(syncFilled = false) {
+    if (!evMemberChips || !evTeamSlotsHidden) return;
+    evTeamSlotsHidden.value = evMembers.join(", ");
+    evMemberChips.innerHTML = "";
+    evMembers.forEach((name, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "cyber-tag";
+      chip.style.cssText = "display:inline-flex; align-items:center; gap:6px; padding:4px 10px;";
+      const lbl = document.createElement("span");
+      lbl.textContent = name;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.textContent = "×";
+      rm.style.cssText = "background:none; border:0; color:var(--red); cursor:pointer; font-weight:700; padding:0 2px;";
+      rm.addEventListener("click", () => {
+        evMembers.splice(idx, 1);
+        renderEventMembers(true);
+      });
+      chip.appendChild(lbl);
+      chip.appendChild(rm);
+      evMemberChips.appendChild(chip);
+    });
+    if (syncFilled) {
+      const filledEl = document.getElementById("ev-filled-spots");
+      if (filledEl) filledEl.value = String(evMembers.length);
+    }
+  }
+
+  function addEventMember(rawName) {
+    const clean = (rawName || "").trim();
+    if (!clean) return;
+    if (!evMembers.some((m) => m.toLowerCase() === clean.toLowerCase())) {
+      evMembers.push(clean);
+      renderEventMembers(true);
+    }
+  }
+
+  if (evAddMemberBtn) {
+    evAddMemberBtn.addEventListener("click", () => {
+      const custom = evCustomMember ? evCustomMember.value.trim() : "";
+      const picked = evUserPick ? evUserPick.value.trim() : "";
+      if (custom) {
+        addEventMember(custom);
+        evCustomMember.value = "";
+      } else if (picked) {
+        addEventMember(picked);
+        evUserPick.value = "";
+      }
+    });
+  }
+
+  if (evUserPick) {
+    evUserPick.addEventListener("change", () => {
+      if (evUserPick.value) {
+        addEventMember(evUserPick.value);
+        evUserPick.value = "";
+      }
+    });
+  }
+
+  if (evTypePreset) {
+    evTypePreset.addEventListener("change", () => {
+      const isExt = evTypePreset.value === "external";
+      document.getElementById("ev-hosted").checked = !isExt;
+      document.getElementById("ev-allow-reg").checked = !isExt;
+      document.getElementById("ev-badge").value = isExt
+        ? "Organized by another campus"
+        : "Hosted by Black Hatters";
+      if (!document.getElementById("ev-id").value) {
+        document.getElementById("ev-total-spots").value = isExt ? "4" : "60";
+      }
+    });
+  }
 
   function resetEventForm() {
     if (!eventForm) return;
@@ -636,6 +717,9 @@
     document.getElementById("ev-submit-btn").textContent = "Save Event";
     if (evResetBtn) evResetBtn.classList.add("hidden");
     if (evRemoveWrap) evRemoveWrap.classList.add("hidden");
+    if (evTypePreset) evTypePreset.value = "hosted";
+    evMembers = [];
+    renderEventMembers(false);
   }
   if (evResetBtn) evResetBtn.addEventListener("click", resetEventForm);
 
@@ -690,14 +774,18 @@
       document.getElementById("ev-total-spots").value = btn.getAttribute("data-ev-total") || "60";
       document.getElementById("ev-filled-spots").value = btn.getAttribute("data-ev-filled") || "0";
       document.getElementById("ev-allow-reg").checked = btn.getAttribute("data-ev-reg") === "1";
-      let slotsStr = "";
+      let slotsArr = [];
       try {
         const parsed = JSON.parse(btn.getAttribute("data-ev-slots") || "[]");
-        if (Array.isArray(parsed)) slotsStr = parsed.join(", ");
+        if (Array.isArray(parsed)) slotsArr = parsed.map(String);
       } catch {
-        slotsStr = "";
+        slotsArr = [];
       }
-      document.getElementById("ev-team-slots").value = slotsStr;
+      evMembers = slotsArr;
+      renderEventMembers(false);
+      if (evTypePreset) {
+        evTypePreset.value = document.getElementById("ev-hosted").checked ? "hosted" : "external";
+      }
       const hasImg = Boolean(btn.getAttribute("data-ev-img"));
       if (evRemoveWrap) evRemoveWrap.classList.toggle("hidden", !hasImg);
       const rmImg = document.getElementById("ev-remove-img");

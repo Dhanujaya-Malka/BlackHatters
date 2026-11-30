@@ -620,6 +620,12 @@
         <form id="event-form" autocomplete="off">
           <input type="hidden" id="ev-id" value="" />
 
+          <label class="form-label" for="ev-type-preset">Event Type</label>
+          <select class="cyber-select" id="ev-type-preset">
+            <option value="hosted">Hosted by Black Hatters (Our CTF)</option>
+            <option value="external">External / Other Campus CTF (Send Black Hatters Team)</option>
+          </select>
+
           <label class="form-label" for="ev-title">Event Title</label>
           <input class="cyber-input" id="ev-title" maxlength="150" placeholder="e.g. Black Hatters CTF 2.0" required />
 
@@ -643,24 +649,37 @@
               <input class="cyber-input" id="ev-countdown" maxlength="40" value="2026-12-20T19:00:00" placeholder="2026-12-20T19:00:00" />
             </div>
             <div>
-              <label class="form-label" for="ev-team-slots">Team Slots (comma-separated, optional)</label>
-              <input class="cyber-input" id="ev-team-slots" placeholder="DhanuX, Castiel, GrayWolf" />
-            </div>
-          </div>
-
-          <div class="admin-grid-2" style="gap:12px;">
-            <div>
               <label class="form-label" for="ev-total-spots">Total Spots</label>
               <input class="cyber-input" id="ev-total-spots" type="number" min="1" value="60" />
             </div>
+          </div>
+
+          <div class="modal-section" style="margin-top:10px; padding-top:10px;">
+            <label class="form-label">Team Members (Who is in the team — optional for External CTFs)</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:center;">
+              <select class="cyber-select" id="ev-user-pick">
+                <option value="">-- Pick operator --</option>
+                {% for u in users %}
+                  <option value="{{ u.username }}">{{ u.username }}</option>
+                {% endfor %}
+              </select>
+              <input class="cyber-input" id="ev-custom-member" placeholder="Or type name (e.g. Castiel)" />
+              <button type="button" class="btn btn-secondary btn-sm" id="ev-add-member-btn">+ Add</button>
+            </div>
+            <div id="ev-member-chips" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
+            <input type="hidden" id="ev-team-slots" value="" />
+          </div>
+
+          <div class="admin-grid-2" style="gap:12px; margin-top:8px;">
             <div>
               <label class="form-label" for="ev-filled-spots">Filled Spots</label>
               <input class="cyber-input" id="ev-filled-spots" type="number" min="0" value="0" />
             </div>
+            <div>
+              <label class="form-label" for="ev-image">Poster Image (PNG, JPG, WEBP, GIF)</label>
+              <input class="cyber-input" id="ev-image" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" />
+            </div>
           </div>
-
-          <label class="form-label" for="ev-image">Poster Image (PNG, JPG, WEBP, GIF — optional)</label>
-          <input class="cyber-input" id="ev-image" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" />
 
           <div style="display:flex; gap:18px; margin-top:12px; flex-wrap:wrap;">
             <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
@@ -742,5 +761,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/admin.js"></script>
+<script src="/static/js/admin.js?v=20261130c"></script>
 {% endblock %}
