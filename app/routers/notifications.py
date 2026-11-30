@@ -1,3 +1,4 @@
+import json
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_ctf_config, require_user_api, require_user_page
 from app.models import CTFConfig, ThreatEvent, User
+from app.services.events_service import ensure_default_events
 from app.services.notifications_service import (
     get_unread_counts,
     get_user_items,
@@ -33,6 +35,31 @@ def alerts_page(
 ):
     items = get_user_items(db, user, kind="alert", limit=100)
     counts = get_unread_counts(db, user)
+    raw_events = ensure_default_events(db)
+    upcoming_events = []
+    for ev in raw_events:
+        slots = []
+        if ev.team_slots_json:
+            try:
+                parsed = json.loads(ev.team_slots_json)
+                if isinstance(parsed, list):
+                    slots = [str(s) for s in parsed if str(s).strip()]
+            except ValueError:
+                slots = []
+        upcoming_events.append({
+            "id": ev.id,
+            "title": ev.title,
+            "description": ev.description,
+            "badge_text": ev.badge_text,
+            "is_hosted": ev.is_hosted,
+            "event_date_label": ev.event_date_label,
+            "countdown_iso": ev.countdown_iso,
+            "image_url": ev.image_url,
+            "total_spots": ev.total_spots,
+            "filled_spots": ev.filled_spots,
+            "team_slots": slots,
+            "allow_registration": ev.allow_registration,
+        })
     csrf_token = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
         request=request,
@@ -43,6 +70,7 @@ def alerts_page(
             "config": config,
             "items": items,
             "counts": counts,
+            "upcoming_events": upcoming_events,
             "csrf_token": csrf_token,
         },
     )

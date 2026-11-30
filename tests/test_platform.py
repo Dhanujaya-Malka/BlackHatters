@@ -159,11 +159,13 @@ def test_home_has_no_sidebar_even_when_logged_in(client):
     home_logged_in = client.get("/")
     assert home_logged_in.status_code == 200
     assert 'id="left-sidebar"' not in home_logged_in.text
+    assert 'id="arena-nav"' not in home_logged_in.text
     assert 'href="/#about"' in home_logged_in.text
 
     arena = client.get("/challenges")
     assert arena.status_code == 200
-    assert 'id="left-sidebar"' in arena.text
+    assert 'id="left-sidebar"' not in arena.text
+    assert 'id="arena-nav"' in arena.text
 
 
 def test_csrf_enforced_and_auth_cookies(client, db_session_factory):

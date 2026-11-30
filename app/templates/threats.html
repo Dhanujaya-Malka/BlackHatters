@@ -1,107 +1,116 @@
 {% extends "base.html" %}
 
 {% block page_id %}threats{% endblock %}
-{% block title %}Threats &amp; Rules{% endblock %}
+{% block title %}Threats &amp; Warnings{% endblock %}
 
 {% block content %}
 <div class="arena-shell">
-  <div class="arena-header">
-    <div>
-      <div class="section-tag" style="color: var(--red);">// THREAT INTELLIGENCE &amp; RULES OF ENGAGEMENT</div>
-      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">THREATS &amp; WARNINGS</h1>
-    </div>
-
-    <div class="arena-stats">
-      <div class="stat-chip">
-        UNRESOLVED THREATS:
-        <strong style="color: {{ 'var(--red)' if unresolved_count > 0 else 'var(--green)' }};">{{ unresolved_count }}</strong>
+  <div class="th-title">
+    <h1>THREATS &amp;<br />WARNINGS</h1>
+    <div class="th-stats">
+      <div class="th-pill">
+        Unresolved threats
+        <b id="th-unresolved-stat" style="color: {{ 'var(--red)' if unresolved_count > 0 else 'var(--green)' }};">{{ unresolved_count }}</b>
       </div>
-      <div class="stat-chip">
-        ACTIVE SESSIONS:
-        <strong style="color: var(--white);">{{ active_sessions | length }}</strong>
+      <div class="th-pill">
+        Active sessions
+        <b style="color: var(--green);">{{ active_sessions | length }}</b>
       </div>
     </div>
   </div>
+  <p class="th-sub">Read the rules of engagement and review any security warnings or active sessions on your account.</p>
 
   <!-- Official CTF Rules of Engagement -->
-  <div class="panel" style="margin-bottom: 24px;">
-    <div class="section-tag" style="color: var(--green); margin-bottom: 12px;">// OFFICIAL CTF RULES OF ENGAGEMENT</div>
-    <div class="feed-list" style="gap: 10px;">
-      {% for rule in rules_text.splitlines() %}
-        {% if rule.strip() %}
-          <div class="feed-card sev-green" style="padding: 12px 16px;">
-            <p style="color: #ffffff; margin: 0; font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.55;">{{ rule.strip() }}</p>
+  <h2 class="th-h2">Official CTF rules of engagement</h2>
+  <p class="th-hint">Breaking these rules can lead to a suspension or disqualification.</p>
+  <div class="th-card" id="th-rules-card">
+    {% for rule in rules_text.splitlines() %}
+      {% if rule.strip() %}
+        {% set parts = rule.strip().split('::', 1) %}
+        <div class="th-rule" id="rule{{ loop.index }}">
+          <div class="th-rk"></div>
+          <div>
+            <div class="th-rn">{{ parts[0].strip() }}</div>
+            {% if parts | length > 1 %}
+              <div class="th-rd">{{ parts[1].strip() }}</div>
+            {% endif %}
           </div>
-        {% endif %}
-      {% endfor %}
-    </div>
+          <span class="th-cons" style="--th-c: {{ '#ff4d5e' if loop.index in [1, 2, 5] else '#ffb347' }};">
+            {% if loop.index == 1 %}Suspension{% elif loop.index == 2 %}Ban{% elif loop.index == 3 %}Rate limit{% elif loop.index == 4 %}Violation{% else %}Disqualification{% endif %}
+          </span>
+        </div>
+      {% endif %}
+    {% endfor %}
+
+    <label class="th-agree" id="th-agree-wrap">
+      <input type="checkbox" id="th-agree-cb" />
+      <span>I have read and agree to the rules</span>
+      <span class="th-ac">Accepted</span>
+    </label>
   </div>
 
-  <!-- Security Threats & Automated Warnings -->
-  <div style="margin-bottom: 28px;">
-    <div class="section-tag" style="color: var(--red); margin-bottom: 12px;">
-      // {{ 'LIVE SECURITY THREATS MONITOR' if current_user.role == 'admin' else 'YOUR SECURITY WARNINGS' }}
-    </div>
+  <!-- Security Warnings & Threat Monitor -->
+  <h2 class="th-h2">
+    {{ 'LIVE SECURITY THREATS MONITOR' if current_user.role == 'admin' else 'Your security warnings' }}
+  </h2>
+  <p class="th-hint">
+    {{ 'Platform-wide automated AI-agent, brute-force, and concurrent-login detections.' if current_user.role == 'admin' else 'Warnings raised on your account by the platform.' }}
+  </p>
 
-    {% if threats %}
-      <div class="feed-list">
-        {% for t in threats %}
-          <div class="feed-card {{ 'sev-red unread' if not t.is_resolved else 'sev-green' }}">
-            <div class="feed-meta">
-              <span>
-                {% if not t.is_resolved %}
-                  <span class="status-badge status-err">ACTIVE THREAT</span>
-                {% else %}
-                  <span class="status-badge status-ok">RESOLVED</span>
-                {% endif %}
-                <span class="status-badge status-white">{{ t.threat_type }}</span>
-                {% if t.user %}
-                  <span class="status-badge status-white">{{ t.user.username }}</span>
-                {% endif %}
-              </span>
-              <span>{{ t.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}</span>
-            </div>
+  <div class="al-tabs" id="th-tabs">
+    <button type="button" class="tab-btn active" data-th-filter="all">All <em>{{ threats | length }}</em></button>
+    <button type="button" class="tab-btn" data-th-filter="open">Unresolved <em>{{ unresolved_count }}</em></button>
+    <button type="button" class="tab-btn" data-th-filter="res">Resolved <em>{{ (threats | length) - unresolved_count }}</em></button>
+  </div>
 
-            <h3>{{ t.title }}</h3>
-            <p>{{ t.details }}</p>
-
-            <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-              <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--dim);">
-                IP: {{ t.ip_address or 'unknown' }}
-                {% if t.user_agent %}
-                  &nbsp;|&nbsp; CLIENT: {{ t.user_agent[:80] }}
-                {% endif %}
-              </div>
-
-              {% if current_user.role == 'admin' %}
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  {% if not t.is_resolved %}
-                    <button type="button" class="btn btn-primary btn-sm" data-resolve-threat="{{ t.id }}">Resolve</button>
-                  {% endif %}
-                  {% if t.user and t.user.role != 'admin' and not t.user.is_banned %}
-                    <button type="button" class="btn btn-danger btn-sm" data-ban-user="{{ t.user.id }}">Suspend {{ t.user.username }}</button>
-                  {% endif %}
-                  <button type="button" class="btn btn-secondary btn-sm" data-del-threat="{{ t.id }}">Delete</button>
-                </div>
+  {% if threats %}
+    <div class="al-list" id="th-list">
+      {% for t in threats %}
+        {% set is_res = t.is_resolved %}
+        <article class="th-w {{ 'res' if is_res else '' }} {{ 'info' if is_res else 'crit' }}" data-resolved="{{ '1' if is_res else '0' }}">
+          <div class="th-wk"></div>
+          <div>
+            <div class="al-top">
+              <span class="th-wtag">{{ t.threat_type }}</span>
+              <span class="al-title">{{ t.title }}</span>
+              {% if t.user %}
+                <span class="status-badge status-white">{{ t.user.username }}</span>
               {% endif %}
             </div>
+            <p class="al-desc">{{ t.details }}</p>
+            <div class="al-meta">
+              {{ t.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+              · IP: {{ t.ip_address or 'unknown' }}
+              {% if t.user_agent %} · {{ t.user_agent[:60] }}{% endif %}
+            </div>
           </div>
-        {% endfor %}
-      </div>
-    {% else %}
-      <div class="panel">
-        <div class="section-tag" style="color: var(--green);">// PERIMETER CLEAN</div>
-        <p style="color: var(--muted);">
-          No automated AI agents, dual-device logins, or rule violations recorded.
-        </p>
-      </div>
-    {% endif %}
-  </div>
+
+          <div class="th-side">
+            <span class="th-st {{ 'res' if is_res else '' }}">{{ 'Resolved' if is_res else 'Unresolved' }}</span>
+            <div class="th-btns">
+              {% if current_user.role == 'admin' %}
+                {% if not is_res %}
+                  <button type="button" class="pri" data-resolve-threat="{{ t.id }}">Resolve</button>
+                {% endif %}
+                {% if t.user and t.user.role != 'admin' and not t.user.is_banned %}
+                  <button type="button" data-ban-user="{{ t.user.id }}">Suspend {{ t.user.username }}</button>
+                {% endif %}
+                <button type="button" data-del-threat="{{ t.id }}">Delete</button>
+              {% endif %}
+              <button type="button" data-view-rule="{{ '2' if 'BOT' in t.threat_type else ('3' if 'BRUTE' in t.threat_type else ('4' if 'ADMIN' in t.threat_type else '1')) }}">View rule</button>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="al-empty">No warnings. Your account is in good standing.</div>
+  {% endif %}
 
   <!-- Active Session Tracking Table -->
-  <div class="panel">
+  <div class="panel" style="margin-top: 32px;">
     <div class="section-tag" style="margin-bottom: 12px;">
-      // {{ 'ACTIVE OPERATOR SESSIONS (CONCURRENT LOGIN GUARD)' if current_user.role == 'admin' else 'YOUR ACTIVE SESSIONS' }}
+      {{ 'ACTIVE OPERATOR SESSIONS (CONCURRENT LOGIN GUARD)' if current_user.role == 'admin' else 'YOUR ACTIVE SESSIONS' }}
     </div>
     {% if active_sessions %}
       <div class="board-wrap">

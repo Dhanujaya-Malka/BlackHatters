@@ -56,10 +56,32 @@
     <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Toggle Menu">[ MENU ]</button>
 
     {% if show_sidebar %}
-      <div class="nav-right">
-        <div class="nav-operator-chip">
-          <span class="pulse-dot"></span>
-          <span>{{ current_user.username }}</span>
+      <div id="nav-right" class="nav-right nav-arena">
+        <ul class="nav-links" id="arena-nav">
+          <li><a href="/challenges">Challenges</a></li>
+          <li><a href="/scoreboard">Scoreboard</a></li>
+          <li><a href="/alerts">Alerts</a></li>
+          <li><a href="/threats">Threats</a></li>
+          <li><button type="button" id="nav-terminal-btn" class="nav-terminal-btn">Terminal</button></li>
+        </ul>
+        <div class="nav-actions">
+          <a href="/profile" class="nav-operator-chip" title="Operator Profile">
+            <span class="pulse-dot"></span>
+            <span>{{ current_user.username }}</span>
+          </a>
+          {% if current_user.role == 'admin' %}
+            {% set on_admin = (request.url.path == '/admin') %}
+            <a
+              href="{{ '/challenges' if on_admin else '/admin' }}"
+              class="admin-switch {{ 'is-admin' if on_admin else '' }}"
+              id="admin-switch"
+              title="{{ 'Switch to Player Arena' if on_admin else 'Switch to Admin Command Center' }}"
+            >
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span>{{ 'ADMIN: ON' if on_admin else 'ADMIN' }}</span>
+            </a>
+          {% endif %}
+          <button type="button" id="btn-logout" class="nav-logout-btn">Logout</button>
         </div>
       </div>
     {% else %}
@@ -73,53 +95,6 @@
       </div>
     {% endif %}
   </nav>
-
-  {% if show_sidebar %}
-  <!-- Left Vertical Sidebar Navigation (Shown on Arena Pages only, NOT on Home Page) -->
-  <aside class="sidebar" id="left-sidebar">
-    <div>
-      <div class="sidebar-label">// NAVIGATION</div>
-      <nav class="sidebar-nav" aria-label="CTF Sidebar">
-        <a href="/challenges" class="side-link">
-          <span>Challenges</span>
-        </a>
-        <a href="/scoreboard" class="side-link">
-          <span>Scoreboard</span>
-        </a>
-        <a href="/alerts" class="side-link">
-          <span>Alerts</span>
-          <span id="badge-alerts" class="side-badge side-badge-red side-badge-empty">0</span>
-        </a>
-        <a href="/notifications" class="side-link">
-          <span>Notifications</span>
-          <span id="badge-notifs" class="side-badge side-badge-green side-badge-empty">0</span>
-        </a>
-        <a href="/threats" class="side-link">
-          <span>Threats</span>
-          <span id="badge-threats" class="side-badge side-badge-red side-badge-empty">0</span>
-        </a>
-        <a href="/#terminal" class="side-link">
-          <span>Terminal</span>
-        </a>
-      </nav>
-    </div>
-
-    <div class="sidebar-bottom">
-      <div class="sidebar-label" style="padding-bottom: 4px;">// OPERATOR</div>
-      <a href="/profile" class="side-link">
-        <span>{{ current_user.username }}</span>
-      </a>
-      {% if current_user.role == 'admin' %}
-        <a href="/admin" class="side-link side-admin">
-          <span>Admin</span>
-        </a>
-      {% endif %}
-      <button type="button" id="btn-logout" class="side-link side-logout">
-        <span>Logout</span>
-      </button>
-    </div>
-  </aside>
-  {% endif %}
 
   <!-- Minimalist Sound Control Bar (Play/Pause + 1-Click Mute, uninterrupted across pages) -->
   <div id="audio-hud" class="audio-hud hidden" role="region" aria-label="Music Control">
@@ -141,10 +116,51 @@
         <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
       </svg>
     </button>
+
+    <input
+      type="range"
+      id="audio-volume"
+      class="audio-volume-slider"
+      min="0"
+      max="100"
+      value="35"
+      aria-label="Volume"
+      title="Adjust Volume"
+    />
   </div>
 
   <!-- Live Toast Alerts & Notifications Stack -->
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  {% if show_sidebar %}
+  <!-- Global Popup Terminal Modal -->
+  <div id="arena-term-modal" class="term-modal hidden" role="dialog" aria-modal="true" aria-labelledby="arena-term-title">
+    <div class="term-modal-backdrop" id="arena-term-backdrop"></div>
+    <div class="term-modal-window">
+      <div class="term-modal-head">
+        <div class="term-dots" aria-hidden="true">
+          <span class="td-r"></span><span class="td-y"></span><span class="td-g"></span>
+        </div>
+        <span id="arena-term-title" class="term-modal-title">operator@blackhatters:~</span>
+        <div class="term-modal-pills">
+          <button type="button" class="term-pill" data-arena-cmd="help">help</button>
+          <button type="button" class="term-pill" data-arena-cmd="status">status</button>
+          <button type="button" class="term-pill" data-arena-cmd="categories">categories</button>
+          <button type="button" class="term-pill" data-arena-cmd="nmap">nmap</button>
+          <button type="button" class="term-pill" data-arena-cmd="clear">clear</button>
+        </div>
+        <button type="button" id="arena-term-close" class="term-modal-close" aria-label="Close Terminal">&times;</button>
+      </div>
+      <div class="term-modal-body" id="arena-term-output">
+        <div class="term-line muted">BlackHatters CTF Console v2.0 — Type <span class="term-hl">help</span> for commands, <span class="term-hl">Esc</span> to close.</div>
+        <div class="term-input-row">
+          <span class="prompt">{{ current_user.username if current_user else 'operator' }}@blackhatters:~$&nbsp;</span>
+          <input type="text" id="arena-term-input" class="term-input" autocomplete="off" spellcheck="false" placeholder="type a command..." />
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 
   <!-- Main Content -->
   <main class="page-content" id="page-content">

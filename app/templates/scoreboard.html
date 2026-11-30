@@ -7,7 +7,6 @@
 <div class="arena-shell">
   <div class="arena-header">
     <div>
-      <div class="section-tag">// 02. LIVE RANKINGS</div>
       <h1>TOP<br />CHALLENGERS.</h1>
       <p style="color: var(--muted); max-width: 520px; line-height: 1.5; margin-top: 12px;">
         Live rankings for every verified operator in the arena. Solve challenges, earn points, climb the board.
@@ -29,19 +28,12 @@
   </div>
 
   <!-- Top 5 Points Leaderboard Cards -->
-  <div class="section-tag" style="margin-bottom: 12px;">// POINTS LEADERBOARD</div>
+  <div class="section-tag" style="margin-bottom: 12px;">POINTS LEADERBOARD</div>
   <div class="sb-top" id="top-cards"></div>
 
-  <!-- Rank Graph Over Time -->
-  <div class="panel chart-panel">
-    <div class="section-tag" style="margin-bottom: 10px;">// SCORE PROGRESSION OVER TIME (TOP 8)</div>
-    <canvas id="rank-chart"></canvas>
-    <div class="chart-legend" id="chart-legend"></div>
-  </div>
-
   <!-- Full Rankings Table -->
-  <div class="panel">
-    <div class="section-tag" style="margin-bottom: 14px;">// FULL RANKINGS</div>
+  <div class="panel" style="margin-bottom: 24px;">
+    <div class="section-tag" style="margin-bottom: 14px;">FULL RANKINGS</div>
     <div class="board-wrap">
       <table class="board">
         <thead>
@@ -57,6 +49,13 @@
         <tbody id="board-body"></tbody>
       </table>
     </div>
+  </div>
+
+  <!-- Rank Graph Over Time -->
+  <div class="panel chart-panel">
+    <div class="section-tag" style="margin-bottom: 10px;">SCORE PROGRESSION OVER TIME (TOP 8)</div>
+    <canvas id="rank-chart"></canvas>
+    <div class="chart-legend" id="chart-legend"></div>
   </div>
 </div>
 

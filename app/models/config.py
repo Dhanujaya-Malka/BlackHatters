@@ -41,3 +41,22 @@ class AIHintLog(Base):
     challenge = relationship("Challenge", back_populates="ai_hints")
     user = relationship("User", back_populates="ai_hints")
     team = relationship("Team", back_populates="ai_hints")
+
+
+class UpcomingEvent(Base):
+    """Upcoming CTF events displayed on the Alerts page and managed in Admin."""
+    __tablename__ = "upcoming_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(150), nullable=False)
+    description = Column(Text, nullable=False)
+    badge_text = Column(String(100), default="Hosted by Black Hatters", nullable=False)
+    is_hosted = Column(Boolean, default=True, nullable=False)
+    event_date_label = Column(String(100), default="Dec 20, 2026 · 19:00 UTC", nullable=False)
+    countdown_iso = Column(String(40), default="2026-12-20T19:00:00", nullable=False)
+    image_url = Column(String(255), nullable=True)
+    total_spots = Column(Integer, default=60, nullable=False)
+    filled_spots = Column(Integer, default=0, nullable=False)
+    team_slots_json = Column(Text, nullable=True)
+    allow_registration = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)

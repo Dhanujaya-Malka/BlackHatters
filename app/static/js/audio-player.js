@@ -9,6 +9,7 @@
   const audioWrap = document.getElementById("audio-hud");
   const toggleBtn = document.getElementById("audio-toggle");
   const muteBtn = document.getElementById("audio-mute");
+  const volSlider = document.getElementById("audio-volume");
   const iconPlay = document.getElementById("icon-play");
   const iconPause = document.getElementById("icon-pause");
   const iconVolOn = document.getElementById("icon-vol-on");
@@ -20,10 +21,15 @@
   const KEY_TIME = "bh_audio_time";
   const KEY_TRACK = "bh_audio_track";
   const KEY_MUTED = "bh_audio_muted";
+  const KEY_VOL = "bh_audio_vol";
+
+  const savedVolRaw = localStorage.getItem(KEY_VOL);
+  const initVol = savedVolRaw !== null ? Math.max(0, Math.min(100, Number(savedVolRaw))) : 35;
 
   const audio = new Audio();
   audio.preload = "auto";
-  audio.volume = 0.35;
+  audio.volume = initVol / 100;
+  if (volSlider) volSlider.value = String(initVol);
 
   const prefetcher = new Audio();
   prefetcher.preload = "auto";
@@ -213,6 +219,26 @@
     });
   }
 
+  if (volSlider) {
+    volSlider.addEventListener("input", (e) => {
+      e.stopPropagation();
+      const v = Math.max(0, Math.min(100, Number(volSlider.value || 0)));
+      audio.volume = v / 100;
+      if (v === 0) {
+        audio.muted = true;
+      } else if (audio.muted) {
+        audio.muted = false;
+      }
+      try {
+        localStorage.setItem(KEY_VOL, String(v));
+      } catch {
+        // Ignore storage errors
+      }
+      saveState();
+      updateUI();
+    });
+  }
+
   /* 'M' key toggles sound mute/unmute (when not typing inside inputs) */
   window.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
@@ -221,28 +247,6 @@
       toggleMute();
     }
   });
-
-  function isHomeRoute() {
-    return window.location.pathname === "/";
-  }
-
-  function syncRouteAudio() {
-    if (isHomeRoute()) {
-      if (tracks.length > 0) {
-        audioWrap.classList.remove("hidden");
-        if (wantPlay && audio.paused) {
-          attemptPlay();
-        }
-      }
-    } else {
-      audioWrap.classList.add("hidden");
-      if (!audio.paused) {
-        saveState();
-        audio.pause();
-        updateUI();
-      }
-    }
-  }
 
   async function init() {
     try {
@@ -255,21 +259,12 @@
         return;
       }
       if (trackIdx >= tracks.length) trackIdx = 0;
-      if (isHomeRoute()) {
-        audioWrap.classList.remove("hidden");
-        loadTrack(trackIdx, wantPlay);
-      } else {
-        audioWrap.classList.add("hidden");
-        loadTrack(trackIdx, false);
-      }
+      audioWrap.classList.remove("hidden");
+      loadTrack(trackIdx, wantPlay);
     } catch {
       audioWrap.classList.add("hidden");
     }
   }
-
-  const pageObserver = new MutationObserver(() => syncRouteAudio());
-  pageObserver.observe(document.body, { attributes: true, attributeFilter: ["data-page"] });
-  window.addEventListener("popstate", syncRouteAudio);
 
   init();
 })();

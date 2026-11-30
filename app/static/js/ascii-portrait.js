@@ -47,11 +47,15 @@
     oc.fillStyle = "#000000";
     oc.fillRect(0, 0, cols, rows);
 
-    // Cover full viewport while biasing focal figure toward left-center on desktop
-    const s = Math.max(cols / img.naturalWidth, rows / img.naturalHeight);
-    const w = img.naturalWidth * s;
-    const h = img.naturalHeight * s;
-    const shiftX = viewW >= 960 ? -cols * 0.16 : 0;
+    // Cover full viewport in true pixel aspect ratio without vertical stretching or edge seams
+    const isGate = document.body.getAttribute("data-page") === "gate";
+    const cw = viewW / cols;
+    const chh = viewH / rows;
+    const s = Math.max(viewW / img.naturalWidth, viewH / img.naturalHeight);
+    const w = (img.naturalWidth * s) / cw;
+    const h = (img.naturalHeight * s) / chh;
+    const maxShift = Math.max(0, (w - cols) / 2);
+    const shiftX = isGate && viewW >= 960 ? -Math.min(cols * 0.14, maxShift) : 0;
     oc.drawImage(img, (cols - w) / 2 + shiftX, (rows - h) / 2, w, h);
 
     let data;

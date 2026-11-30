@@ -7,7 +7,6 @@
 <div class="arena-shell" id="admin-root">
   <div class="arena-header">
     <div>
-      <div class="section-tag">// RESTRICTED ACCESS :: ADMIN ROLE</div>
       <h1>COMMAND<br />CENTER.</h1>
     </div>
 
@@ -22,6 +21,7 @@
   <!-- Admin Navigation Tabs -->
   <div class="admin-tabs">
     <button type="button" class="tab-btn admin-tab-btn active" data-tab="challenges">Challenges &amp; Hints</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="events">Upcoming Events</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users %} ({{ pending_users | length }} Pending){% endif %}</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="submissions">Submissions Log</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="broadcast">Alerts &amp; Notifications</button>
@@ -96,6 +96,14 @@
             </label>
           </div>
 
+          <div class="modal-section" style="margin-top:14px; padding-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <span class="form-label" style="margin:0;">Hints (Optional — add right here)</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="c-add-hint-btn">+ Add Hint</button>
+            </div>
+            <div id="c-hints-list" style="display:grid; gap:8px;"></div>
+          </div>
+
           <div class="form-row">
             <button class="btn btn-primary btn-sm" type="submit" id="c-submit-btn">Create Challenge</button>
             <button class="btn btn-secondary btn-sm hidden" type="button" id="c-reset-btn">Cancel Edit</button>
@@ -149,6 +157,22 @@
               <button class="btn btn-secondary btn-sm" type="submit">Add Hint</button>
             </div>
             <div class="msg" id="hint-msg"></div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="section-tag">BULK IMPORT CHALLENGES (JSON / CSV)</div>
+          <form id="bulk-import-form" autocomplete="off">
+            <label class="form-label" for="bulk-file">Upload JSON or CSV File</label>
+            <input class="cyber-input" id="bulk-file" type="file" accept=".json,.csv" required />
+            <p style="color:var(--dim); font-size:0.78rem; margin-top:6px;">
+              Import multiple challenges with optional hints in one upload.
+            </p>
+            <div class="form-row">
+              <button class="btn btn-primary btn-sm" type="submit">Import Challenges</button>
+              <button class="btn btn-secondary btn-sm" type="button" id="bulk-sample-btn">Download Sample JSON</button>
+            </div>
+            <div class="msg" id="bulk-msg"></div>
           </form>
         </div>
       </div>
@@ -585,6 +609,133 @@
         </div>
         <div class="msg" id="config-msg"></div>
       </form>
+    </div>
+  </div>
+
+  <!-- TAB: UPCOMING EVENTS MANAGER -->
+  <div class="admin-tab-panel" id="tab-events">
+    <div class="admin-grid-2" style="margin-bottom: 28px;">
+      <div class="panel">
+        <div class="section-tag">CREATE OR EDIT UPCOMING EVENT</div>
+        <form id="event-form" autocomplete="off">
+          <input type="hidden" id="ev-id" value="" />
+
+          <label class="form-label" for="ev-title">Event Title</label>
+          <input class="cyber-input" id="ev-title" maxlength="150" placeholder="e.g. Black Hatters CTF 2.0" required />
+
+          <label class="form-label" for="ev-desc">Description</label>
+          <textarea class="cyber-textarea" id="ev-desc" style="min-height:74px;" placeholder="Short event summary..." required></textarea>
+
+          <div class="admin-grid-2" style="gap:12px;">
+            <div>
+              <label class="form-label" for="ev-badge">Badge Label</label>
+              <input class="cyber-input" id="ev-badge" maxlength="100" value="Hosted by Black Hatters" />
+            </div>
+            <div>
+              <label class="form-label" for="ev-date-label">Display Date Line</label>
+              <input class="cyber-input" id="ev-date-label" maxlength="100" value="Dec 20, 2026 · 19:00 UTC" />
+            </div>
+          </div>
+
+          <div class="admin-grid-2" style="gap:12px;">
+            <div>
+              <label class="form-label" for="ev-countdown">Countdown Target (ISO)</label>
+              <input class="cyber-input" id="ev-countdown" maxlength="40" value="2026-12-20T19:00:00" placeholder="2026-12-20T19:00:00" />
+            </div>
+            <div>
+              <label class="form-label" for="ev-team-slots">Team Slots (comma-separated, optional)</label>
+              <input class="cyber-input" id="ev-team-slots" placeholder="DhanuX, Castiel, GrayWolf" />
+            </div>
+          </div>
+
+          <div class="admin-grid-2" style="gap:12px;">
+            <div>
+              <label class="form-label" for="ev-total-spots">Total Spots</label>
+              <input class="cyber-input" id="ev-total-spots" type="number" min="1" value="60" />
+            </div>
+            <div>
+              <label class="form-label" for="ev-filled-spots">Filled Spots</label>
+              <input class="cyber-input" id="ev-filled-spots" type="number" min="0" value="0" />
+            </div>
+          </div>
+
+          <label class="form-label" for="ev-image">Poster Image (PNG, JPG, WEBP, GIF — optional)</label>
+          <input class="cyber-input" id="ev-image" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" />
+
+          <div style="display:flex; gap:18px; margin-top:12px; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
+              <input type="checkbox" id="ev-hosted" checked style="width:auto;" /> Hosted by Black Hatters (Green Badge)
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
+              <input type="checkbox" id="ev-allow-reg" checked style="width:auto;" /> Show Register Button
+            </label>
+            <label class="hidden" id="ev-remove-img-wrap" style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem; color:var(--red);">
+              <input type="checkbox" id="ev-remove-img" style="width:auto;" /> Remove Current Poster
+            </label>
+          </div>
+
+          <div class="form-row">
+            <button class="btn btn-primary btn-sm" type="submit" id="ev-submit-btn">Save Event</button>
+            <button class="btn btn-secondary btn-sm hidden" type="button" id="ev-reset-btn">Cancel Edit</button>
+          </div>
+          <div class="msg" id="event-msg"></div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="section-tag">UPCOMING EVENTS ({{ upcoming_events | length }})</div>
+        <div class="board-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th>POSTER</th>
+                <th>EVENT</th>
+                <th>SPOTS</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ev in upcoming_events %}
+                <tr>
+                  <td>
+                    {% if ev.image_url %}
+                      <img src="{{ ev.image_url }}" alt="{{ ev.title }}" style="width:56px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" />
+                    {% else %}
+                      <span class="status-badge status-ok">BH BRAND</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <strong>{{ ev.title }}</strong><br />
+                    <span style="color:var(--dim); font-size:0.75rem;">{{ ev.event_date_label }}</span>
+                  </td>
+                  <td>{{ ev.filled_spots }} / {{ ev.total_spots }}</td>
+                  <td>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        data-edit-event="{{ ev.id }}"
+                        data-ev-title="{{ ev.title }}"
+                        data-ev-desc="{{ ev.description }}"
+                        data-ev-badge="{{ ev.badge_text }}"
+                        data-ev-hosted="{{ '1' if ev.is_hosted else '0' }}"
+                        data-ev-date="{{ ev.event_date_label }}"
+                        data-ev-cd="{{ ev.countdown_iso }}"
+                        data-ev-total="{{ ev.total_spots }}"
+                        data-ev-filled="{{ ev.filled_spots }}"
+                        data-ev-slots="{{ ev.team_slots_json or '' }}"
+                        data-ev-reg="{{ '1' if ev.allow_registration else '0' }}"
+                        data-ev-img="{{ ev.image_url or '' }}"
+                      >Edit</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-del-event="{{ ev.id }}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </div>

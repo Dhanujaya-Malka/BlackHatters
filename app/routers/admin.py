@@ -1,9 +1,10 @@
 import csv
 import io
+import json
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -24,9 +25,15 @@ from app.models import (
     Submission,
     Team,
     ThreatEvent,
+    UpcomingEvent,
     User,
     UserSession,
     utcnow,
+)
+from app.services.events_service import (
+    delete_event_poster,
+    ensure_default_events,
+    save_event_poster,
 )
 from app.services.file_service import delete_stored_file, validate_and_save_upload
 from app.services.flag_checker import validate_regex_pattern
@@ -44,6 +51,11 @@ router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
 
+class InlineHintPayload(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+    cost: int = Field(default=10, ge=0, le=10000)
+
+
 class ChallengePayload(BaseModel):
     title: str = Field(..., min_length=1, max_length=150)
     category: str = Field(..., min_length=1, max_length=50)
@@ -57,6 +69,7 @@ class ChallengePayload(BaseModel):
     flag_type: str = Field(default="static")  # static, case_insensitive, regex
     is_hidden: bool = False
     ai_hint_enabled: bool = True
+    hints: Optional[List[InlineHintPayload]] = None
 
 
 class HintPayload(BaseModel):
@@ -135,6 +148,7 @@ def admin_dashboard_page(
             last_login_map[lg.user_id] = lg
 
     pending_users = [u for u in users if not u.is_verified]
+    upcoming_events = ensure_default_events(db)
 
     csrf_token = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
@@ -153,6 +167,7 @@ def admin_dashboard_page(
             "notifications_list": notifications_list,
             "login_logs": login_logs,
             "last_login_map": last_login_map,
+            "upcoming_events": upcoming_events,
             "max_upload_mb": settings.MAX_UPLOAD_SIZE_MB,
             "csrf_token": csrf_token,
         },
@@ -220,6 +235,10 @@ async def api_admin_create_challenge(
     db.add(ch)
     db.commit()
     db.refresh(ch)
+    if payload.hints:
+        for idx, h in enumerate(payload.hints, start=1):
+            db.add(Hint(challenge_id=ch.id, content=h.content.strip(), cost=h.cost, order=idx))
+        db.commit()
     return {"ok": True, "id": ch.id, "title": ch.title}
 
 
@@ -253,6 +272,11 @@ async def api_admin_update_challenge(
         sync_challenge_points(db, ch)
     else:
         db.query(Solve).filter(Solve.challenge_id == ch.id).update({"points": ch.points})
+
+    if payload.hints:
+        start_order = len(ch.hints) + 1
+        for offset, h in enumerate(payload.hints):
+            db.add(Hint(challenge_id=ch.id, content=h.content.strip(), cost=h.cost, order=start_order + offset))
 
     db.commit()
     return {"ok": True, "id": ch.id}
@@ -651,3 +675,220 @@ def export_scoreboard_csv(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.post("/api/admin/challenges/bulk-import")
+async def api_admin_bulk_import_challenges(
+    file: UploadFile = File(...),
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    """Bulk-import challenges (with optional hints) from a JSON or CSV file."""
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Bulk import file exceeds 5 MB limit.")
+
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="File must be UTF-8 encoded JSON or CSV.") from exc
+
+    fname = (file.filename or "").lower()
+    rows = []
+    if fname.endswith(".csv"):
+        reader = csv.DictReader(io.StringIO(text))
+        for r in reader:
+            rows.append(r)
+    else:
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid JSON: {exc.msg}") from exc
+        if isinstance(parsed, dict) and isinstance(parsed.get("challenges"), list):
+            rows = parsed["challenges"]
+        elif isinstance(parsed, list):
+            rows = parsed
+        else:
+            raise HTTPException(status_code=400, detail="JSON must be a list of challenges or {\"challenges\": [...]}.")
+
+    if not rows:
+        raise HTTPException(status_code=400, detail="No challenges found in file.")
+
+    imported = 0
+    errors = []
+    for idx, item in enumerate(rows, start=1):
+        if not isinstance(item, dict):
+            errors.append(f"Row {idx}: expected object.")
+            continue
+        try:
+            is_dyn = str(item.get("is_dynamic", False)).lower() in ("true", "1", "yes")
+            is_hid = str(item.get("is_hidden", False)).lower() in ("true", "1", "yes")
+            ai_en = str(item.get("ai_hint_enabled", True)).lower() not in ("false", "0", "no")
+            payload = ChallengePayload(
+                title=str(item.get("title", "")).strip(),
+                category=str(item.get("category", "MISC")).strip() or "MISC",
+                description=str(item.get("description", "")).strip(),
+                points=int(item.get("points") or 100),
+                is_dynamic=is_dyn,
+                initial_points=int(item.get("initial_points") or 500),
+                min_points=int(item.get("min_points") or 100),
+                decay=int(item.get("decay") or 10),
+                flag=str(item.get("flag", "")).strip(),
+                flag_type=str(item.get("flag_type") or "static").strip(),
+                is_hidden=is_hid,
+                ai_hint_enabled=ai_en,
+            )
+            _validate_challenge_fields(payload)
+        except Exception as exc:
+            errors.append(f"Row {idx}: {getattr(exc, 'detail', str(exc))}")
+            continue
+
+        ch = Challenge(
+            title=payload.title,
+            category=payload.category,
+            description=payload.description,
+            points=payload.initial_points if payload.is_dynamic else payload.points,
+            is_dynamic=payload.is_dynamic,
+            initial_points=payload.initial_points,
+            min_points=payload.min_points,
+            decay=payload.decay,
+            flag=payload.flag,
+            flag_type=payload.flag_type,
+            is_hidden=payload.is_hidden,
+            ai_hint_enabled=payload.ai_hint_enabled,
+        )
+        db.add(ch)
+        db.flush()
+
+        raw_hints = item.get("hints")
+        if isinstance(raw_hints, str) and raw_hints.strip():
+            try:
+                decoded = json.loads(raw_hints)
+                raw_hints = decoded if isinstance(decoded, list) else [s.strip() for s in raw_hints.split("|") if s.strip()]
+            except ValueError:
+                raw_hints = [s.strip() for s in raw_hints.split("|") if s.strip()]
+
+        if isinstance(raw_hints, list):
+            for h_idx, h_val in enumerate(raw_hints, start=1):
+                if isinstance(h_val, dict) and str(h_val.get("content", "")).strip():
+                    db.add(Hint(
+                        challenge_id=ch.id,
+                        content=str(h_val["content"]).strip(),
+                        cost=max(0, int(h_val.get("cost") or 10)),
+                        order=h_idx,
+                    ))
+                elif isinstance(h_val, str) and h_val.strip():
+                    db.add(Hint(challenge_id=ch.id, content=h_val.strip(), cost=10, order=h_idx))
+
+        imported += 1
+
+    db.commit()
+    return {"ok": True, "imported": imported, "errors": errors[:10]}
+
+
+def _parse_team_slots(raw_slots: str) -> Optional[str]:
+    names = [s.strip() for s in (raw_slots or "").split(",") if s.strip()]
+    return json.dumps(names) if names else None
+
+
+@router.post("/api/admin/events")
+async def api_admin_create_event(
+    title: str = Form(...),
+    description: str = Form(...),
+    badge_text: str = Form("Hosted by Black Hatters"),
+    is_hosted: bool = Form(True),
+    event_date_label: str = Form("Dec 20, 2026 · 19:00 UTC"),
+    countdown_iso: str = Form("2026-12-20T19:00:00"),
+    total_spots: int = Form(60),
+    filled_spots: int = Form(0),
+    team_slots: str = Form(""),
+    allow_registration: bool = Form(True),
+    image: Optional[UploadFile] = File(None),
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    image_url = None
+    if image and image.filename:
+        image_url = await save_event_poster(image)
+
+    ev = UpcomingEvent(
+        title=title.strip()[:150],
+        description=description.strip()[:4000],
+        badge_text=badge_text.strip()[:100] or ("Hosted by Black Hatters" if is_hosted else "Organized by another campus"),
+        is_hosted=is_hosted,
+        event_date_label=event_date_label.strip()[:100],
+        countdown_iso=countdown_iso.strip()[:40],
+        image_url=image_url,
+        total_spots=max(1, total_spots),
+        filled_spots=max(0, min(filled_spots, max(1, total_spots))),
+        team_slots_json=_parse_team_slots(team_slots),
+        allow_registration=allow_registration,
+    )
+    db.add(ev)
+    db.commit()
+    db.refresh(ev)
+    return {"ok": True, "id": ev.id}
+
+
+@router.put("/api/admin/events/{event_id}")
+async def api_admin_update_event(
+    event_id: int,
+    title: str = Form(...),
+    description: str = Form(...),
+    badge_text: str = Form("Hosted by Black Hatters"),
+    is_hosted: bool = Form(True),
+    event_date_label: str = Form("Dec 20, 2026 · 19:00 UTC"),
+    countdown_iso: str = Form("2026-12-20T19:00:00"),
+    total_spots: int = Form(60),
+    filled_spots: int = Form(0),
+    team_slots: str = Form(""),
+    allow_registration: bool = Form(True),
+    remove_image: bool = Form(False),
+    image: Optional[UploadFile] = File(None),
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ev = db.query(UpcomingEvent).filter(UpcomingEvent.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found.")
+
+    if image and image.filename:
+        delete_event_poster(ev.image_url)
+        ev.image_url = await save_event_poster(image)
+    elif remove_image:
+        delete_event_poster(ev.image_url)
+        ev.image_url = None
+
+    ev.title = title.strip()[:150]
+    ev.description = description.strip()[:4000]
+    ev.badge_text = badge_text.strip()[:100] or ("Hosted by Black Hatters" if is_hosted else "Organized by another campus")
+    ev.is_hosted = is_hosted
+    ev.event_date_label = event_date_label.strip()[:100]
+    ev.countdown_iso = countdown_iso.strip()[:40]
+    ev.total_spots = max(1, total_spots)
+    ev.filled_spots = max(0, min(filled_spots, ev.total_spots))
+    ev.team_slots_json = _parse_team_slots(team_slots)
+    ev.allow_registration = allow_registration
+    db.commit()
+    return {"ok": True, "id": ev.id}
+
+
+@router.delete("/api/admin/events/{event_id}")
+async def api_admin_delete_event(
+    event_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ev = db.query(UpcomingEvent).filter(UpcomingEvent.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    delete_event_poster(ev.image_url)
+    db.delete(ev)
+    db.commit()
+    return {"ok": True}

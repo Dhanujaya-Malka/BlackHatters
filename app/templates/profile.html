@@ -7,7 +7,6 @@
 <div class="arena-shell">
   <div class="arena-header">
     <div>
-      <div class="section-tag">// OPERATOR DOSSIER</div>
       <h1 style="font-size: clamp(2rem, 4vw, 3rem);">{{ current_user.username }}</h1>
       <div class="sub-green" style="margin-bottom:0;">{{ current_user.email }} // role: {{ current_user.role }}</div>
     </div>
@@ -21,7 +20,7 @@
 
   {% if config.user_mode == 'teams' %}
     <div class="panel" style="margin-bottom: 28px;">
-      <div class="section-tag">// TEAM ASSIGNMENT</div>
+      <div class="section-tag">TEAM ASSIGNMENT</div>
       {% if current_user.team %}
         <h3 style="margin-bottom: 8px;">Team: {{ current_user.team.name }}</h3>
         <p style="color: var(--muted); font-family: var(--font-mono); font-size: 0.88rem; margin-bottom: 14px;">
@@ -58,7 +57,7 @@
   {% endif %}
 
   <div class="panel">
-    <div class="section-tag" style="margin-bottom: 16px;">// SOLVED TARGETS</div>
+    <div class="section-tag" style="margin-bottom: 16px;">SOLVED TARGETS</div>
     <div class="board-wrap">
       <table class="board">
         <thead>

@@ -7,68 +7,73 @@
 <div class="arena-shell">
   <div class="arena-header">
     <div>
-      <div class="section-tag">// SECURITY &amp; CTF ALERTS</div>
       <h1>SYSTEM<br />ALERTS.</h1>
     </div>
-
-    <div class="arena-stats">
-      <div class="stat-chip">UNREAD: <strong style="color: var(--red);">{{ counts.alerts_unread }}</strong></div>
-    </div>
   </div>
 
-  <!-- Filter Tabs + Mark All Read -->
-  <div class="al-tabs">
-    <button type="button" class="tab-btn active" data-alert-filter="all">All <em>{{ items | length }}</em></button>
-    <button type="button" class="tab-btn" data-alert-filter="security">Security &amp; Threats</button>
-    <button type="button" class="tab-btn" data-alert-filter="direct">Direct</button>
-    <button type="button" class="btn btn-secondary btn-sm al-mark" id="btn-mark-read" data-kind="alert">Mark all as read</button>
-  </div>
+  <!-- Section 1: Upcoming Events -->
+  <h2 class="ev-eh">Upcoming events</h2>
 
-  {% if items %}
-    <div class="al-list" id="alerts-list">
-      {% for item in items %}
-        {% set is_sec = ('THREAT' in item.title or 'WARNING' in item.title or 'VERIFICATION' in item.title or item.severity == 'red') %}
-        <article
-          class="al-card sev-{{ item.severity }} {{ 'read' if item.is_read else '' }}"
-          data-sec="{{ '1' if is_sec else '0' }}"
-          data-direct="{{ '1' if item.is_personal else '0' }}"
-        >
-          <div class="al-k"></div>
-          <div>
-            <div class="al-top">
-              <span class="al-dot"></span>
-              <span class="al-tag">
-                {% if item.severity == 'red' %}
-                  CRITICAL
-                {% elif item.severity == 'green' %}
-                  ACTIVE
-                {% else %}
-                  SYSTEM
-                {% endif %}
-              </span>
-              <span class="al-title">{{ item.title }}</span>
+  {% for ev in upcoming_events %}
+    {% set pct = ((ev.filled_spots * 100) // ev.total_spots) if ev.total_spots > 0 else 0 %}
+    {% set left = [ev.total_spots - ev.filled_spots, 0] | max %}
+    <section class="ev" aria-label="{{ ev.title }}">
+      {% if ev.image_url %}
+        <img class="ev-poster" src="{{ ev.image_url }}" alt="{{ ev.title }}" />
+      {% else %}
+        <div class="ev-brandpane">
+          <div class="ev-big-logo">BH</div>
+          <div class="brand">BLACK <span>HATTERS</span></div>
+        </div>
+      {% endif %}
+      <div class="ev-info">
+        <div class="ev-badge {{ '' if ev.is_hosted else 'ext' }}"><i></i>{{ ev.badge_text }}</div>
+        <h2>{{ ev.title }}</h2>
+        <p>{{ ev.description }}</p>
+        <div class="ev-when">{{ ev.event_date_label }}</div>
+        <div class="ev-cd" data-t="{{ ev.countdown_iso }}"></div>
+        <div class="ev-regbox">
+          {% if ev.team_slots %}
+            <div>
+              <div class="ev-big">{{ ev.filled_spots }}<small>of {{ ev.total_spots }} team spots filled</small></div>
+              <div class="ev-pb"><b style="width:{{ pct }}%"></b></div>
+              <div class="ev-note">{{ left }} spot{{ '' if left == 1 else 's' }} left for Black Hatters</div>
             </div>
-            <p class="al-desc">{{ item.message }}</p>
-            <div class="al-meta">
-              {{ item.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
-              {% if item.is_personal %} · Direct to operator{% endif %}
+            <div class="ev-slots" aria-label="Team spots">
+              {% set slot_colors = ['#1f9d63', '#5b6cff', '#d08a2e', '#9b6bff'] %}
+              {% for member in ev.team_slots %}
+                <div class="ev-slot"><span style="background:{{ slot_colors[loop.index0 % 4] }}">{{ member[0] | upper }}</span>{{ member }}</div>
+              {% endfor %}
+              {% if left > 0 %}
+                <div class="ev-slot open"><span>+</span>Open</div>
+              {% endif %}
             </div>
-          </div>
-          <div class="al-act">
-            <span class="status-badge {{ 'status-white' if item.is_read else 'status-err' }}">
-              {{ 'READ' if item.is_read else 'NEW' }}
-            </span>
-          </div>
-        </article>
-      {% endfor %}
-    </div>
-  {% else %}
-    <div class="panel" style="text-align:center; padding:36px 20px;">
-      <div class="section-tag">// NO ACTIVE ALERTS</div>
-      <p style="color: var(--muted);">All systems nominal. No security or competition alerts issued.</p>
-    </div>
-  {% endif %}
+          {% else %}
+            <div>
+              <div class="ev-big" {% if ev.allow_registration and loop.last %}id="ev-rc"{% endif %}>{{ ev.filled_spots }}<small>of {{ ev.total_spots }} spots</small></div>
+              <div class="ev-pb"><b {% if ev.allow_registration and loop.last %}id="ev-pbar"{% endif %} style="width:{{ pct }}%"></b></div>
+              <div class="ev-note" {% if ev.allow_registration and loop.last %}id="ev-left"{% endif %}>{{ left }} spot{{ '' if left == 1 else 's' }} left</div>
+            </div>
+            {% if ev.allow_registration %}
+              <div class="ev-rt">
+                <div class="ev-stack" {% if loop.last %}id="ev-stack"{% endif %}></div>
+                <button type="button" class="ev-reg" {% if loop.last %}id="ev-reg-btn"{% endif %}>Register now</button>
+              </div>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  {% endfor %}
+
+  <!-- Section 2: Categorized Alerts -->
+  <div class="al-tabs" id="alerts-tabs"></div>
+  <div id="alerts-groups"></div>
 </div>
+
+<script id="alerts-seed" type="application/json">
+[{% for item in items %}{"id":{{ item.id }},"severity":{{ item.severity | tojson }},"title":{{ item.title | tojson }},"message":{{ item.message | tojson }},"is_read":{{ item.is_read | tojson }},"is_personal":{{ item.is_personal | tojson }},"created_at":{{ item.created_at_iso | tojson }}}{{ "," if not loop.last }}{% endfor %}]
+</script>
 {% endblock %}
 
 {% block scripts %}

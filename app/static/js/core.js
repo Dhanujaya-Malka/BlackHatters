@@ -165,24 +165,221 @@ window.BH = window.BH || {};
   let stealthClicks = 0;
   let stealthTimer = null;
 
+  /* ------------------------------------------------------------------------
+     Global Popup Terminal Modal (Available on all logged-in arena pages)
+     ------------------------------------------------------------------------ */
+  function initArenaTerminal(navRight) {
+    const btn = document.getElementById("nav-terminal-btn");
+    const modal = document.getElementById("arena-term-modal");
+    const backdrop = document.getElementById("arena-term-backdrop");
+    const closeBtn = document.getElementById("arena-term-close");
+    const output = document.getElementById("arena-term-output");
+    const input = document.getElementById("arena-term-input");
+    if (!btn || !modal || !output || !input) return;
+
+    const history = [];
+    let histIdx = -1;
+
+    const COMMANDS = {
+      help: [
+        "Available commands:",
+        "  help        - Show this command list",
+        "  status      - Inspect platform & network node health",
+        "  categories  - List active CTF challenge domains",
+        "  rules       - View competition rules of engagement",
+        "  whoami      - Identify current operator context",
+        "  nmap        - Scan local CTF practice subnet",
+        "  banner      - Display BlackHatters ASCII banner",
+        "  challenges  - Jump to Challenges arena",
+        "  scoreboard  - Jump to Scoreboard",
+        "  alerts      - Jump to System Alerts",
+        "  threats     - Jump to Threats & Warnings",
+        "  clear       - Clear terminal history",
+      ].join("\n"),
+      whoami: "operator@blackhatters // University Offensive & Defensive Security Collective.",
+      status: "[OK] FastAPI Engine: ONLINE | DB Schema: VERIFIED | Tailscale Mesh: ACTIVE",
+      categories: [
+        "[01] WEB       :: SQLi, XSS, CSRF, SSRF, Auth Bypass",
+        "[02] CRYPTO    :: RSA, AES, Hash Collisions, Classic Ciphers",
+        "[03] FORENSICS :: PCAP Capture, Memory Dumps, Steganography",
+        "[04] NETWORK   :: Protocol Analysis, Recon, Service Enum",
+        "[05] MISC      :: OSINT, Log Forensics, Logic Puzzles",
+      ].join("\n"),
+      rules: [
+        "1. Single account integrity — no account sharing.",
+        "2. Do NOT attack the scoreboard/platform infrastructure.",
+        "3. Brute-forcing flags triggers automatic rate-limiting.",
+        "4. No flag sharing across competing teams.",
+      ].join("\n"),
+      nmap: [
+        "Starting Nmap 7.95 ( https://nmap.org )",
+        "Nmap scan report for ctf.blackhatters.ts.net (100.64.0.10)",
+        "PORT     STATE SERVICE  VERSION",
+        "8000/tcp open  http     BlackHatters-CTF/2.0 (FastAPI)",
+        "Nmap done: 1 IP address (1 host up) scanned in 0.31 seconds",
+      ].join("\n"),
+      banner: [
+        " ____  _        _    ____ _  __  _   _    _  _____ _____ _____ ____  ____  ",
+        "| __ )| |      / \\  / ___| |/ / | | | |  / \\|_   _|_   _| ____|  _ \\/ ___| ",
+        "|  _ \\| |     / _ \\| |   | ' /  | |_| | / _ \\ | |   | | |  _| | |_) \\___ \\ ",
+        "| |_) | |___ / ___ \\ |___| . \\  |  _  |/ ___ \\| |   | | | |___|  _ < ___) |",
+        "|____/|_____/_/   \\_\\____|_|\\_\\ |_| |_/_/   \\_\\_|   |_| |_____|_| \\_\\____/ ",
+      ].join("\n"),
+    };
+
+    const NAV_CMDS = {
+      challenges: "/challenges",
+      scoreboard: "/scoreboard",
+      alerts: "/alerts",
+      threats: "/threats",
+      profile: "/profile",
+    };
+
+    function openTerm() {
+      modal.classList.remove("hidden");
+      btn.classList.add("active");
+      if (navRight) navRight.classList.remove("open");
+      setTimeout(() => input.focus(), 40);
+    }
+
+    function closeTerm() {
+      modal.classList.add("hidden");
+      btn.classList.remove("active");
+    }
+
+    function appendRow(text, isCmd, isBanner) {
+      const inputRow = input.parentElement;
+      if (isCmd) {
+        const div = document.createElement("div");
+        div.className = "term-line";
+        const pr = document.createElement("span");
+        pr.className = "prompt";
+        pr.textContent = "operator@blackhatters:~$ ";
+        const cm = document.createElement("span");
+        cm.textContent = text;
+        div.appendChild(pr);
+        div.appendChild(cm);
+        output.insertBefore(div, inputRow);
+      } else {
+        const pre = document.createElement("pre");
+        pre.className = "term-line" + (isBanner ? "" : " muted");
+        pre.style.fontFamily = "inherit";
+        pre.style.margin = "4px 0 12px";
+        if (isBanner) {
+          pre.style.fontSize = "0.7rem";
+          pre.style.lineHeight = "1.15";
+          pre.style.overflowX = "auto";
+          pre.style.whiteSpace = "pre";
+          pre.style.color = "#ffffff";
+        }
+        pre.textContent = text;
+        output.insertBefore(pre, inputRow);
+      }
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function runCmd(raw) {
+      const cmd = (raw || "").trim();
+      if (!cmd) return;
+      const lower = cmd.toLowerCase();
+      history.unshift(cmd);
+      histIdx = -1;
+
+      if (lower === "clear") {
+        const inputRow = input.parentElement;
+        Array.from(output.children).forEach((el) => {
+          if (el !== inputRow) el.remove();
+        });
+        input.value = "";
+        return;
+      }
+
+      appendRow(cmd, true, false);
+      input.value = "";
+
+      if (lower === "exit" || lower === "quit") {
+        closeTerm();
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(NAV_CMDS, lower)) {
+        appendRow(`Navigating to ${NAV_CMDS[lower]}...`, false, false);
+        closeTerm();
+        BH.navigate(NAV_CMDS[lower]);
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(COMMANDS, lower)) {
+        appendRow(COMMANDS[lower], false, lower === "banner");
+      } else {
+        appendRow(`bash: ${cmd}: command not found. Type 'help' for commands.`, false, false);
+      }
+    }
+
+    btn.addEventListener("click", () => {
+      if (modal.classList.contains("hidden")) openTerm();
+      else closeTerm();
+    });
+    if (backdrop) backdrop.addEventListener("click", closeTerm);
+    if (closeBtn) closeBtn.addEventListener("click", closeTerm);
+
+    output.addEventListener("click", () => input.focus());
+
+    modal.querySelectorAll(".term-pill[data-arena-cmd]").forEach((pill) => {
+      pill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        runCmd(pill.getAttribute("data-arena-cmd"));
+        input.focus();
+      });
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        runCmd(input.value);
+      } else if (e.key === "ArrowUp") {
+        if (histIdx + 1 < history.length) {
+          histIdx += 1;
+          input.value = history[histIdx];
+        }
+        e.preventDefault();
+      } else if (e.key === "ArrowDown") {
+        if (histIdx > 0) {
+          histIdx -= 1;
+          input.value = history[histIdx];
+        } else {
+          histIdx = -1;
+          input.value = "";
+        }
+        e.preventDefault();
+      } else if (e.key === "Escape") {
+        closeTerm();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+        closeTerm();
+      }
+    });
+  }
+
   function bindChrome() {
     const menuToggle = document.getElementById("menu-toggle");
     const navRight = document.getElementById("nav-right");
-    const sidebar = document.getElementById("left-sidebar");
+    const arenaNav = document.getElementById("arena-nav");
 
-    if (menuToggle) {
+    if (menuToggle && navRight) {
       menuToggle.addEventListener("click", () => {
-        if (sidebar) sidebar.classList.toggle("open");
-        if (navRight) navRight.classList.toggle("open");
+        navRight.classList.toggle("open");
       });
     }
 
-    if (sidebar) {
+    if (arenaNav) {
       const curPath = window.location.pathname;
-      sidebar.querySelectorAll("a.side-link[href]").forEach((lnk) => {
+      arenaNav.querySelectorAll("a[href]").forEach((lnk) => {
         lnk.classList.toggle("active", lnk.getAttribute("href") === curPath);
       });
     }
+
+    initArenaTerminal(navRight);
 
     const logoutBtn = document.getElementById("btn-logout");
     if (logoutBtn) {

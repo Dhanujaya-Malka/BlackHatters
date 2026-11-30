@@ -4,11 +4,13 @@
 {% block title %}Challenge Arena{% endblock %}
 
 {% block content %}
+<!-- Live Interactive ASCII Backdrop -->
+<canvas id="ascii" class="ascii-bg-canvas ascii-arena-bg" aria-label="Animated ASCII portrait"></canvas>
+
 <div class="arena-shell">
   <div class="arena-header">
     <div>
-      <div class="section-tag">// 01. TARGET MATRIX</div>
-      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">PICK A TARGET</h1>
+      <h1>PICK A TARGET</h1>
       <div class="sub-green" style="margin-bottom: 0;">solve the challenge, climb the board</div>
     </div>
 
@@ -43,13 +45,13 @@
     {% for cat, items in ordered_groups %}
       <div class="category-block" data-cat="{{ cat }}">
         <div class="category-heading">
-          <span>// {{ cat }}</span>
+          <span>{{ cat }}</span>
           <span style="color: var(--dim); font-size: 0.78rem;">[{{ items | length }}]</span>
         </div>
         <div class="chal-grid">
           {% for ch in items %}
             <div class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %}" data-id="{{ ch.id }}">
-              <div class="cat">// {{ ch.category | upper }}</div>
+              <div class="cat">{{ ch.category | upper }}</div>
               <h3>{{ ch.title }}</h3>
               <p>{{ ch.summary }}</p>
               <div class="chal-footer">
@@ -63,7 +65,6 @@
     {% endfor %}
   {% else %}
     <div class="panel">
-      <div class="section-tag">// EMPTY ARENA</div>
       <p style="color: var(--muted);">No challenges are currently active. Check back when administrators deploy targets.</p>
     </div>
   {% endif %}
@@ -78,12 +79,12 @@
     <p id="m-desc" style="color: var(--muted); line-height: 1.65; white-space: pre-wrap;"></p>
 
     <div class="modal-section hidden" id="m-files-section">
-      <div class="section-tag" style="margin-bottom: 8px;">// ATTACHED ARTIFACTS</div>
+      <div class="section-tag" style="margin-bottom: 8px;">ATTACHED ARTIFACTS</div>
       <div id="m-files-list"></div>
     </div>
 
     <div class="modal-section hidden" id="m-hints-section">
-      <div class="section-tag" style="margin-bottom: 8px;">// INTEL HINTS</div>
+      <div class="section-tag" style="margin-bottom: 8px;">INTEL HINTS</div>
       <div id="m-hints-list"></div>
     </div>
 
@@ -109,7 +110,7 @@
 
     <!-- Optional AI Hint Assistant -->
     <div class="modal-section hidden" id="m-ai-section">
-      <div class="section-tag" style="margin-bottom: 4px; color: var(--green);">// AI MENTOR NUDGE</div>
+      <div class="section-tag" style="margin-bottom: 4px; color: var(--green);">AI MENTOR NUDGE</div>
       <div id="m-ai-meta" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); margin-bottom: 10px;"></div>
       <div class="ai-box">
         <div id="m-ai-history"></div>
@@ -127,5 +128,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/ascii-portrait.js"></script>
 <script src="/static/js/challenges.js"></script>
 {% endblock %}

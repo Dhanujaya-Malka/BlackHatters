@@ -83,10 +83,49 @@
     syncDynFields();
   }
 
-  /* 3. Challenge Form Create / Edit */
+  /* 3. Challenge Form Create / Edit + Inline Hints */
   const chalForm = document.getElementById("chal-form");
   const chalMsg = document.getElementById("chal-msg");
   const resetEditBtn = document.getElementById("c-reset-btn");
+  const hintsListBox = document.getElementById("c-hints-list");
+  const addHintRowBtn = document.getElementById("c-add-hint-btn");
+
+  function addInlineHintRow(content = "", cost = 10) {
+    if (!hintsListBox) return;
+    const row = document.createElement("div");
+    row.className = "inline-hint-row";
+    row.style.cssText = "display:grid; grid-template-columns:1fr 90px auto; gap:8px; align-items:center;";
+
+    const txt = document.createElement("input");
+    txt.type = "text";
+    txt.className = "cyber-input c-inline-hint-text";
+    txt.placeholder = "Hint content...";
+    txt.maxLength = 2000;
+    txt.value = content;
+
+    const cst = document.createElement("input");
+    cst.type = "number";
+    cst.className = "cyber-input c-inline-hint-cost";
+    cst.min = "0";
+    cst.max = "10000";
+    cst.value = String(cost);
+    cst.title = "Point Cost";
+
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "btn btn-danger btn-sm";
+    rm.textContent = "×";
+    rm.addEventListener("click", () => row.remove());
+
+    row.appendChild(txt);
+    row.appendChild(cst);
+    row.appendChild(rm);
+    hintsListBox.appendChild(row);
+  }
+
+  if (addHintRowBtn) {
+    addHintRowBtn.addEventListener("click", () => addInlineHintRow("", 10));
+  }
 
   function resetChallengeForm() {
     if (!chalForm) return;
@@ -94,6 +133,7 @@
     document.getElementById("c-id").value = "";
     document.getElementById("c-submit-btn").textContent = "Create Challenge";
     if (resetEditBtn) resetEditBtn.classList.add("hidden");
+    if (hintsListBox) hintsListBox.innerHTML = "";
     syncDynFields();
   }
   if (resetEditBtn) resetEditBtn.addEventListener("click", resetChallengeForm);
@@ -102,6 +142,14 @@
     chalForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const editId = document.getElementById("c-id").value;
+      const inlineHints = [];
+      if (hintsListBox) {
+        hintsListBox.querySelectorAll(".inline-hint-row").forEach((row) => {
+          const content = (row.querySelector(".c-inline-hint-text")?.value || "").trim();
+          const cost = Number(row.querySelector(".c-inline-hint-cost")?.value || 10);
+          if (content) inlineHints.push({ content, cost: Math.max(0, cost) });
+        });
+      }
       const payload = {
         title: document.getElementById("c-title").value,
         category: document.getElementById("c-category").value,
@@ -115,6 +163,7 @@
         flag_type: document.getElementById("c-flag-type").value,
         is_hidden: document.getElementById("c-hidden").checked,
         ai_hint_enabled: document.getElementById("c-ai").checked,
+        hints: inlineHints.length ? inlineHints : null,
       };
 
       try {
@@ -502,6 +551,169 @@
       const id = btn.getAttribute("data-del-notif");
       try {
         await BH.apiFetch(`/api/admin/notifications/${id}`, { method: "DELETE" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* 9. Bulk Challenge Import (JSON / CSV) */
+  const bulkForm = document.getElementById("bulk-import-form");
+  const bulkMsg = document.getElementById("bulk-msg");
+  const bulkSampleBtn = document.getElementById("bulk-sample-btn");
+
+  if (bulkSampleBtn) {
+    bulkSampleBtn.addEventListener("click", () => {
+      const sample = [
+        {
+          title: "Sample Web Challenge",
+          category: "WEB",
+          description: "Inspect the response headers for the hidden flag.",
+          points: 100,
+          flag: "BH{sample_header_flag}",
+          flag_type: "static",
+          is_hidden: false,
+          hints: [
+            { content: "Open browser DevTools -> Network tab.", cost: 10 },
+          ],
+        },
+        {
+          title: "Sample Crypto Challenge",
+          category: "CRYPTO",
+          description: "Decode the Base64 string: Qkh7c2FtcGxlX2NyeXB0b30=",
+          points: 150,
+          flag: "BH{sample_crypto}",
+          flag_type: "static",
+          hints: ["Use base64 -d in terminal."],
+        },
+      ];
+      const blob = new Blob([JSON.stringify(sample, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "blackhatters_challenges_sample.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  if (bulkForm) {
+    bulkForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fInput = document.getElementById("bulk-file");
+      if (!fInput || !fInput.files || !fInput.files.length) return;
+      const fd = new FormData();
+      fd.append("file", fInput.files[0]);
+      try {
+        const res = await BH.apiFetch("/api/admin/challenges/bulk-import", {
+          method: "POST",
+          body: fd,
+        });
+        const errSuffix = res.errors && res.errors.length ? ` (${res.errors.length} skipped: ${res.errors[0]})` : "";
+        bulkMsg.textContent = `Imported ${res.imported} challenge(s).${errSuffix}`;
+        bulkMsg.className = "msg ok";
+        setTimeout(() => reloadSoft(), 700);
+      } catch (err) {
+        bulkMsg.textContent = err.message;
+        bulkMsg.className = "msg err";
+      }
+    });
+  }
+
+  /* 10. Upcoming Events Manager */
+  const eventForm = document.getElementById("event-form");
+  const eventMsg = document.getElementById("event-msg");
+  const evResetBtn = document.getElementById("ev-reset-btn");
+  const evRemoveWrap = document.getElementById("ev-remove-img-wrap");
+
+  function resetEventForm() {
+    if (!eventForm) return;
+    eventForm.reset();
+    document.getElementById("ev-id").value = "";
+    document.getElementById("ev-submit-btn").textContent = "Save Event";
+    if (evResetBtn) evResetBtn.classList.add("hidden");
+    if (evRemoveWrap) evRemoveWrap.classList.add("hidden");
+  }
+  if (evResetBtn) evResetBtn.addEventListener("click", resetEventForm);
+
+  if (eventForm) {
+    eventForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("ev-id").value;
+      const fd = new FormData();
+      fd.append("title", document.getElementById("ev-title").value);
+      fd.append("description", document.getElementById("ev-desc").value);
+      fd.append("badge_text", document.getElementById("ev-badge").value);
+      fd.append("is_hosted", document.getElementById("ev-hosted").checked ? "true" : "false");
+      fd.append("event_date_label", document.getElementById("ev-date-label").value);
+      fd.append("countdown_iso", document.getElementById("ev-countdown").value);
+      fd.append("total_spots", document.getElementById("ev-total-spots").value || "60");
+      fd.append("filled_spots", document.getElementById("ev-filled-spots").value || "0");
+      fd.append("team_slots", document.getElementById("ev-team-slots").value || "");
+      fd.append("allow_registration", document.getElementById("ev-allow-reg").checked ? "true" : "false");
+      if (editId) {
+        const rmImg = document.getElementById("ev-remove-img");
+        fd.append("remove_image", rmImg && rmImg.checked ? "true" : "false");
+      }
+      const imgFile = document.getElementById("ev-image");
+      if (imgFile && imgFile.files && imgFile.files.length) {
+        fd.append("image", imgFile.files[0]);
+      }
+
+      try {
+        await BH.apiFetch(editId ? `/api/admin/events/${editId}` : "/api/admin/events", {
+          method: editId ? "PUT" : "POST",
+          body: fd,
+        });
+        eventMsg.textContent = editId ? "Event updated." : "Event created.";
+        eventMsg.className = "msg ok";
+        setTimeout(() => reloadSoft(), 500);
+      } catch (err) {
+        eventMsg.textContent = err.message;
+        eventMsg.className = "msg err";
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-edit-event]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.getElementById("ev-id").value = btn.getAttribute("data-edit-event") || "";
+      document.getElementById("ev-title").value = btn.getAttribute("data-ev-title") || "";
+      document.getElementById("ev-desc").value = btn.getAttribute("data-ev-desc") || "";
+      document.getElementById("ev-badge").value = btn.getAttribute("data-ev-badge") || "";
+      document.getElementById("ev-hosted").checked = btn.getAttribute("data-ev-hosted") === "1";
+      document.getElementById("ev-date-label").value = btn.getAttribute("data-ev-date") || "";
+      document.getElementById("ev-countdown").value = btn.getAttribute("data-ev-cd") || "";
+      document.getElementById("ev-total-spots").value = btn.getAttribute("data-ev-total") || "60";
+      document.getElementById("ev-filled-spots").value = btn.getAttribute("data-ev-filled") || "0";
+      document.getElementById("ev-allow-reg").checked = btn.getAttribute("data-ev-reg") === "1";
+      let slotsStr = "";
+      try {
+        const parsed = JSON.parse(btn.getAttribute("data-ev-slots") || "[]");
+        if (Array.isArray(parsed)) slotsStr = parsed.join(", ");
+      } catch {
+        slotsStr = "";
+      }
+      document.getElementById("ev-team-slots").value = slotsStr;
+      const hasImg = Boolean(btn.getAttribute("data-ev-img"));
+      if (evRemoveWrap) evRemoveWrap.classList.toggle("hidden", !hasImg);
+      const rmImg = document.getElementById("ev-remove-img");
+      if (rmImg) rmImg.checked = false;
+      document.getElementById("ev-submit-btn").textContent = "Update Event";
+      if (evResetBtn) evResetBtn.classList.remove("hidden");
+      eventForm.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  document.querySelectorAll("[data-del-event]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-del-event");
+      if (!confirm("Delete this upcoming event?")) return;
+      try {
+        await BH.apiFetch(`/api/admin/events/${id}`, { method: "DELETE" });
         reloadSoft();
       } catch (err) {
         alert(err.message);
