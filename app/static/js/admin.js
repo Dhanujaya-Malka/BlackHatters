@@ -8,20 +8,64 @@
   const root = document.getElementById("admin-root");
   if (!root) return;
 
+  function activateTab(target) {
+    if (!target) return;
+    document.querySelectorAll(".admin-tab-btn").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tab") === target);
+    });
+    document.querySelectorAll(".admin-tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === `tab-${target}`);
+    });
+  }
+
   function reloadSoft() {
-    if (BH.navigate) BH.navigate(window.location.pathname);
-    else reloadSoft();
+    const activeBtn = document.querySelector(".admin-tab-btn.active");
+    const activeTab = activeBtn ? activeBtn.getAttribute("data-tab") : "challenges";
+    try {
+      sessionStorage.setItem("bh_admin_tab", activeTab || "challenges");
+      sessionStorage.setItem("bh_admin_scroll", String(window.scrollY || 0));
+    } catch {
+      // Ignore storage errors
+    }
+    if (BH.navigate) BH.navigate(window.location.pathname, false);
+    else window.location.reload();
+  }
+
+  // Restore saved tab, scroll position, and status message after soft reload
+  try {
+    const savedTab = sessionStorage.getItem("bh_admin_tab");
+    if (savedTab) activateTab(savedTab);
+    const savedScroll = sessionStorage.getItem("bh_admin_scroll");
+    if (savedScroll !== null) {
+      sessionStorage.removeItem("bh_admin_scroll");
+      const y = Number(savedScroll);
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: Number.isFinite(y) ? y : 0, behavior: "instant" });
+      });
+    }
+    const savedChalMsg = sessionStorage.getItem("bh_admin_chal_msg");
+    if (savedChalMsg) {
+      sessionStorage.removeItem("bh_admin_chal_msg");
+      const cm = document.getElementById("chal-msg");
+      if (cm) {
+        cm.textContent = savedChalMsg;
+        cm.className = "msg ok";
+      }
+    }
+  } catch {
+    // Ignore storage errors
   }
 
   /* 1. Admin Tab Switching */
   document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const target = btn.getAttribute("data-tab");
-      document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".admin-tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      const panel = document.getElementById(`tab-${target}`);
-      if (panel) panel.classList.add("active");
+      activateTab(target);
+      try {
+        sessionStorage.setItem("bh_admin_tab", target || "challenges");
+      } catch {
+        // Ignore storage errors
+      }
     });
   });
 
@@ -84,6 +128,14 @@
             method: "POST",
             body: JSON.stringify(payload),
           });
+        }
+        try {
+          sessionStorage.setItem(
+            "bh_admin_chal_msg",
+            editId ? "Challenge updated." : "Challenge created."
+          );
+        } catch {
+          // Ignore storage errors
         }
         reloadSoft();
       } catch (err) {
@@ -397,6 +449,26 @@
   }
 
   /* Broadcast Alert / Notification */
+  const chalSearch = document.getElementById("chal-search");
+  if (chalSearch) {
+    chalSearch.addEventListener("input", () => {
+      const q = chalSearch.value.trim().toLowerCase();
+      document.querySelectorAll("#chal-tbody tr").forEach((tr) => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+  }
+
+  const userSearch = document.getElementById("user-search");
+  if (userSearch) {
+    userSearch.addEventListener("input", () => {
+      const q = userSearch.value.trim().toLowerCase();
+      document.querySelectorAll("#user-tbody tr").forEach((tr) => {
+        tr.style.display = tr.textContent.toLowerCase().includes(q) ? "" : "none";
+      });
+    });
+  }
+
   const broadcastForm = document.getElementById("broadcast-form");
   const broadcastMsg = document.getElementById("broadcast-msg");
   if (broadcastForm) {

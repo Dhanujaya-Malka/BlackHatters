@@ -8,7 +8,7 @@
   <div class="arena-header">
     <div>
       <div class="section-tag">// RESTRICTED ACCESS :: ADMIN ROLE</div>
-      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">COMMAND CENTER</h1>
+      <h1>COMMAND<br />CENTER.</h1>
     </div>
 
     <div class="arena-stats">
@@ -156,7 +156,10 @@
 
     <!-- Challenges Table -->
     <div class="panel">
-      <div class="section-tag" style="margin-bottom: 14px;">// ALL CHALLENGES</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div class="section-tag" style="margin-bottom: 0;">// ALL CHALLENGES</div>
+        <input class="cyber-input" id="chal-search" style="max-width:280px;" placeholder="Filter challenges by title or category..." />
+      </div>
       <div class="board-wrap">
         <table class="board">
           <thead>
@@ -171,7 +174,7 @@
               <th>ACTIONS</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="chal-tbody">
             {% for ch in challenges %}
               <tr>
                 <td>#{{ ch.id }}</td>
@@ -259,7 +262,10 @@
     </div>
 
     <div class="panel" style="margin-bottom: 24px;">
-      <div class="section-tag" style="margin-bottom: 14px;">// REGISTERED USERS</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div class="section-tag" style="margin-bottom: 0;">// REGISTERED USERS</div>
+        <input class="cyber-input" id="user-search" style="max-width:260px;" placeholder="Filter users by callsign or email..." />
+      </div>
       <div class="board-wrap">
         <table class="board">
           <thead>
@@ -274,7 +280,7 @@
               <th>ACTIONS</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="user-tbody">
             {% for u in users %}
               {% set last_lg = last_login_map.get(u.id) %}
               <tr>

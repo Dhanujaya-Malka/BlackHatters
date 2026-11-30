@@ -8,39 +8,62 @@
   <div class="arena-header">
     <div>
       <div class="section-tag">// SECURITY &amp; CTF ALERTS</div>
-      <h1 style="font-size: clamp(2rem, 4vw, 3rem);">SYSTEM ALERTS</h1>
+      <h1>SYSTEM<br />ALERTS.</h1>
     </div>
 
     <div class="arena-stats">
       <div class="stat-chip">UNREAD: <strong style="color: var(--red);">{{ counts.alerts_unread }}</strong></div>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-mark-read" data-kind="alert">Mark All Read</button>
     </div>
   </div>
 
+  <!-- Filter Tabs + Mark All Read -->
+  <div class="al-tabs">
+    <button type="button" class="tab-btn active" data-alert-filter="all">All <em>{{ items | length }}</em></button>
+    <button type="button" class="tab-btn" data-alert-filter="security">Security &amp; Threats</button>
+    <button type="button" class="tab-btn" data-alert-filter="direct">Direct</button>
+    <button type="button" class="btn btn-secondary btn-sm al-mark" id="btn-mark-read" data-kind="alert">Mark all as read</button>
+  </div>
+
   {% if items %}
-    <div class="feed-list">
+    <div class="al-list" id="alerts-list">
       {% for item in items %}
-        <div class="feed-card sev-{{ item.severity }} {{ 'unread' if not item.is_read else '' }}">
-          <div class="feed-meta">
-            <span>
-              {% if not item.is_read %}
-                <span class="status-badge status-err">NEW ALERT</span>
-              {% else %}
-                <span class="status-badge status-white">READ</span>
-              {% endif %}
-              {% if item.is_personal %}
-                <span class="status-badge status-white">DIRECT</span>
-              {% endif %}
-            </span>
-            <span>{{ item.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}</span>
+        {% set is_sec = ('THREAT' in item.title or 'WARNING' in item.title or 'VERIFICATION' in item.title or item.severity == 'red') %}
+        <article
+          class="al-card sev-{{ item.severity }} {{ 'read' if item.is_read else '' }}"
+          data-sec="{{ '1' if is_sec else '0' }}"
+          data-direct="{{ '1' if item.is_personal else '0' }}"
+        >
+          <div class="al-k"></div>
+          <div>
+            <div class="al-top">
+              <span class="al-dot"></span>
+              <span class="al-tag">
+                {% if item.severity == 'red' %}
+                  CRITICAL
+                {% elif item.severity == 'green' %}
+                  ACTIVE
+                {% else %}
+                  SYSTEM
+                {% endif %}
+              </span>
+              <span class="al-title">{{ item.title }}</span>
+            </div>
+            <p class="al-desc">{{ item.message }}</p>
+            <div class="al-meta">
+              {{ item.created_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+              {% if item.is_personal %} · Direct to operator{% endif %}
+            </div>
           </div>
-          <h3>{{ item.title }}</h3>
-          <p>{{ item.message }}</p>
-        </div>
+          <div class="al-act">
+            <span class="status-badge {{ 'status-white' if item.is_read else 'status-err' }}">
+              {{ 'READ' if item.is_read else 'NEW' }}
+            </span>
+          </div>
+        </article>
       {% endfor %}
     </div>
   {% else %}
-    <div class="panel">
+    <div class="panel" style="text-align:center; padding:36px 20px;">
       <div class="section-tag">// NO ACTIVE ALERTS</div>
       <p style="color: var(--muted);">All systems nominal. No security or competition alerts issued.</p>
     </div>

@@ -11,7 +11,7 @@
   const statusEl = document.getElementById("live-status");
   const freezeBanner = document.getElementById("freeze-banner");
   const legendEl = document.getElementById("chart-legend");
-  const onlineStripEl = document.getElementById("live-online-strip");
+  const topCardsEl = document.getElementById("top-cards");
   const statChallengersEl = document.getElementById("stat-challengers");
   const statOnlineEl = document.getElementById("stat-online");
 
@@ -31,39 +31,56 @@
   let latestData = JSON.parse(seedEl.textContent || "{}");
   let isFirstRender = true;
 
-  function renderOnlineStrip(rows) {
-    if (!onlineStripEl) return;
-    onlineStripEl.innerHTML = "";
-    const onlineRows = rows.filter((r) => r.is_online);
-    if (onlineRows.length === 0) {
-      const empty = document.createElement("span");
+  function makeAvatar(name, isOnline, small) {
+    const av = document.createElement("div");
+    av.className = small ? "av av-sm" : "av";
+    const initial = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    av.appendChild(document.createTextNode(initial));
+    const dot = document.createElement("i");
+    if (!isOnline) dot.className = "off";
+    dot.title = isOnline ? "Online now" : "Offline";
+    av.appendChild(dot);
+    return av;
+  }
+
+  function renderTopCards(rows, myId) {
+    if (!topCardsEl) return;
+    topCardsEl.innerHTML = "";
+    const topFive = rows.slice(0, 5);
+    if (topFive.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "panel";
+      empty.style.gridColumn = "1 / -1";
       empty.style.color = "var(--dim)";
-      empty.style.fontFamily = "var(--font-mono)";
-      empty.style.fontSize = "0.8rem";
-      empty.textContent = "No verified challengers currently online.";
-      onlineStripEl.appendChild(empty);
+      empty.textContent = "No verified challengers yet. Approved operators appear here live.";
+      topCardsEl.appendChild(empty);
       return;
     }
 
-    onlineRows.forEach((r) => {
-      const chip = document.createElement("div");
-      chip.className = "stat-chip";
-      chip.style.borderColor = "rgba(34, 197, 94, 0.45)";
+    topFive.forEach((r, idx) => {
+      const card = document.createElement("div");
+      card.className = "sb-card" + (idx === 0 ? " first" : "");
 
-      const dot = document.createElement("span");
-      dot.className = "pulse-dot";
-      dot.style.marginRight = "6px";
+      const rk = document.createElement("span");
+      rk.className = "sb-rk";
+      rk.textContent = `#${r.rank}`;
 
-      const name = document.createElement("strong");
-      name.textContent = r.name;
+      const av = makeAvatar(r.name, r.is_online, false);
 
-      const pts = document.createElement("span");
-      pts.style.color = "var(--green)";
-      pts.style.marginLeft = "8px";
-      pts.textContent = `${r.score} pts`;
+      const nm = document.createElement("div");
+      nm.className = "sb-nm";
+      const isMe = myId && r.id === myId;
+      nm.textContent = r.name + (isMe ? " (you)" : "");
 
-      chip.append(dot, name, pts);
-      onlineStripEl.appendChild(chip);
+      const pts = document.createElement("div");
+      pts.className = "sb-pts";
+      pts.appendChild(document.createTextNode(String(r.score)));
+      const unit = document.createElement("small");
+      unit.textContent = "pts";
+      pts.appendChild(unit);
+
+      card.append(rk, av, nm, pts);
+      topCardsEl.appendChild(card);
     });
   }
 
@@ -88,13 +105,13 @@
       statOnlineEl.textContent = String(onlineCount);
     }
 
-    renderOnlineStrip(rows);
+    renderTopCards(rows, myId);
 
     tbody.innerHTML = "";
     if (rows.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 7;
+      td.colSpan = 6;
       td.style.color = "var(--dim)";
       td.textContent = "No verified challengers yet. Approved operators appear here live with points.";
       tr.appendChild(td);
@@ -113,17 +130,16 @@
 
       const tdRank = document.createElement("td");
       tdRank.className = "rank";
-      tdRank.textContent = `#${String(r.rank).padStart(2, "0")}`;
+      tdRank.textContent = `#${r.rank}`;
 
       const tdName = document.createElement("td");
-      tdName.textContent = r.name + (isMe ? " (you)" : "");
-
-      const tdStatus = document.createElement("td");
-      const badge = document.createElement("span");
-      badge.className = r.is_online ? "status-badge status-ok" : "status-badge status-white";
-      badge.textContent = r.is_online ? "LIVE ONLINE" : "OFFLINE";
-      if (!r.is_online) badge.style.color = "var(--dim)";
-      tdStatus.appendChild(badge);
+      const who = document.createElement("div");
+      who.className = "who-cell";
+      who.appendChild(makeAvatar(r.name, r.is_online, true));
+      const label = document.createElement("span");
+      label.textContent = r.name + (isMe ? " (you)" : "");
+      who.appendChild(label);
+      tdName.appendChild(who);
 
       const tdSolves = document.createElement("td");
       tdSolves.textContent = String(r.solves_count);
@@ -132,23 +148,22 @@
       tdHints.style.color = "var(--dim)";
       tdHints.textContent = r.hints_cost > 0 ? `-${r.hints_cost}` : "0";
 
-      const tdTime = document.createElement("td");
-      tdTime.style.color = "var(--dim)";
-      tdTime.style.fontSize = "0.8rem";
-      tdTime.textContent = r.last_solve ? r.last_solve.replace("T", " ").slice(0, 19) : "—";
-
-      const tdScore = document.createElement("td");
-      const spanScore = document.createElement("span");
-      spanScore.textContent = `${r.score} pts`;
+      const tdProg = document.createElement("td");
       const bar = document.createElement("div");
       bar.className = "bar";
+      bar.style.marginTop = "0";
+      bar.style.minWidth = "120px";
       const fill = document.createElement("i");
-      const pct = Math.max(0, Math.min(100, (r.score / maxScore) * 100));
+      const pct = r.score > 0 ? Math.max(2, Math.min(100, (r.score / maxScore) * 100)) : 0;
       bar.appendChild(fill);
-      tdScore.appendChild(spanScore);
-      tdScore.appendChild(bar);
+      tdProg.appendChild(bar);
 
-      tr.append(tdRank, tdName, tdStatus, tdSolves, tdHints, tdTime, tdScore);
+      const tdScore = document.createElement("td");
+      tdScore.style.textAlign = "right";
+      tdScore.style.fontWeight = "600";
+      tdScore.textContent = `${r.score} pts`;
+
+      tr.append(tdRank, tdName, tdSolves, tdHints, tdProg, tdScore);
       tbody.appendChild(tr);
 
       if (isFirstRender) {
