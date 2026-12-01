@@ -62,6 +62,44 @@ class Hint(Base):
     unlocks = relationship("HintUnlock", back_populates="hint", cascade="all, delete-orphan")
 
 
+class ChallengeSubmission(Base):
+    """User-submitted challenges awaiting admin review (escrows coins until approved/rejected)."""
+    __tablename__ = "challenge_submissions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mode = Column(String(20), default="static", nullable=False)  # "static" | "hosted"
+    title = Column(String(150), nullable=False)
+    category = Column(String(50), nullable=False)
+    points = Column(Integer, default=100, nullable=False)
+    description = Column(Text, nullable=False)
+    connection_info = Column(String(255), nullable=True)
+    flag = Column(String(255), nullable=False)
+    flag_type = Column(String(20), default="static", nullable=False)
+    hints_json = Column(Text, nullable=True)
+    status = Column(String(20), default="pending", nullable=False, index=True)  # pending | approved | rejected
+    admin_feedback = Column(Text, nullable=True)
+    published_challenge_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
+
+    user = relationship("User")
+    files = relationship("ChallengeSubmissionFile", back_populates="submission", cascade="all, delete-orphan")
+
+
+class ChallengeSubmissionFile(Base):
+    """Files attached to a pending/approved user-submitted challenge."""
+    __tablename__ = "challenge_submission_files"
+
+    id = Column(Integer, primary_key=True, index=True)
+    submission_id = Column(Integer, ForeignKey("challenge_submissions.id", ondelete="CASCADE"), nullable=False)
+    filename = Column(String(255), nullable=False)
+    original_filename = Column(String(255), nullable=False)
+    file_size = Column(Integer, default=0, nullable=False)
+
+    submission = relationship("ChallengeSubmission", back_populates="files")
+
+
 class HintUnlock(Base):
     __tablename__ = "hint_unlocks"
 

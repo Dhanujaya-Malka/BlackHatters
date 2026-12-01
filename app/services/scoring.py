@@ -4,7 +4,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from app.models import AIHintLog, CTFConfig, Challenge, HintUnlock, Solve, Team, User, UserSession, utcnow
+from app.models import (
+    AIHintLog,
+    CTFConfig,
+    Challenge,
+    ChallengeSubmission,
+    HintUnlock,
+    Solve,
+    Team,
+    User,
+    UserSession,
+    utcnow,
+)
 
 
 def calculate_dynamic_points(challenge: Challenge, solve_count: int) -> int:
@@ -60,6 +71,26 @@ def get_entity_score(db: Session, user: User, config: CTFConfig) -> int:
         a.cost for a in db.query(AIHintLog).filter(AIHintLog.user_id == user.id).all()
     )
     return solve_pts - hint_cost - ai_cost
+
+
+MONTHLY_SUBMISSION_BUDGET = 3000
+
+
+def get_monthly_submission_budget(db: Session, user: User) -> int:
+    """Return remaining monthly challenge-submission points (3,000 pts/month, resets on the 1st)."""
+    now = utcnow()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    used = sum(
+        cs.points
+        for cs in db.query(ChallengeSubmission)
+        .filter(
+            ChallengeSubmission.user_id == user.id,
+            ChallengeSubmission.status.in_(["pending", "approved"]),
+            ChallengeSubmission.created_at >= month_start,
+        )
+        .all()
+    )
+    return max(0, MONTHLY_SUBMISSION_BUDGET - used)
 
 
 def get_scoreboard_data(

@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block page_id %}submit{% endblock %}
+{% block title %}Submit a challenge{% endblock %}
+
+{% block content %}
+<div class="arena-shell sub-wrap">
+  <div class="arena-header" style="margin-bottom: 18px;">
+    <div>
+      <h1>SUBMIT A<br />CHALLENGE.</h1>
+      <p class="sub-lead">
+        Operators can submit challenges for admin review. Each month you get a 3,000-point budget (resets on the 1st of next month). Withdrawn or rejected challenges refund their points.
+      </p>
+    </div>
+    <div class="arena-stats">
+      <div class="stat-chip">MONTHLY POINTS: <strong id="sub-top-coins" style="color: var(--green);">{{ available_points }}</strong> / 3000</div>
+      <a href="/challenges" class="btn btn-secondary btn-sm">&larr; Back to Arena</a>
+    </div>
+  </div>
+
+  <div class="sub-tabs" id="sub-tabs">
+    <button type="button" class="sub-tab on" data-p="up">Upload challenge</button>
+    <button type="button" class="sub-tab" data-p="gd">Hosting guide</button>
+    <button type="button" class="sub-tab" data-p="my">My submissions (<span id="sub-nsub">{{ my_submissions | length }}</span>)</button>
+  </div>
+
+  <div class="sub-pane on" id="sub-pane-up">
+    <div class="sub-grid">
+      <div class="sub-card">
+        <div class="sub-step ok" id="s1">
+          <h3><b>1</b>How will players solve it?</h3>
+          <p class="sub-help">Pick one. You can change it later.</p>
+          <div class="sub-opts">
+            <button type="button" class="sub-opt on" data-m="static">
+              <b>Static files</b>
+              <span>Players download up to 3 files (.py, .zip, .pcap and more), hosted by Black Hatters.</span>
+            </button>
+            <button type="button" class="sub-opt" data-m="hosted">
+              <b>Hosted service</b>
+              <span>Players connect to your URL or an nc host and port. You keep it running.</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sub-step" id="s2">
+          <h3><b>2</b>Basic details</h3>
+          <p class="sub-help">A clear title and fair points make your challenge easier to approve.</p>
+          <div class="sub-f">
+            <label class="sub-l" for="sub-ti">Title</label>
+            <input type="text" id="sub-ti" placeholder="e.g. Broken JWT Kid Header" maxlength="80" />
+
+            <label class="sub-l">Category</label>
+            <div class="sub-chips" id="sub-cats"></div>
+
+            <label class="sub-l" for="sub-pn">Points, 10 to 3,000</label>
+            <div class="sub-pts">
+              <input type="range" id="sub-pr" min="10" max="3000" step="10" value="100" aria-label="Points slider" />
+              <input type="text" id="sub-pn" value="100" inputmode="numeric" aria-label="Points" />
+            </div>
+            <div class="sub-err" id="sub-pe"></div>
+          </div>
+        </div>
+
+        <div class="sub-step" id="s3">
+          <h3><b>3</b><span id="sub-s3t">Upload your files</span></h3>
+          <p class="sub-help" id="sub-s3h">Drop up to 3 files. Never put the real flag inside the files.</p>
+          <div class="sub-f hidden" id="sub-hs" style="margin-bottom: 14px;">
+            <label class="sub-l" for="sub-tg">URL or connection info</label>
+            <input type="text" id="sub-tg" class="sub-mono" placeholder="https://chal.example.com or nc 10.0.0.5 1337" />
+            <div class="sub-err" id="sub-te"></div>
+          </div>
+          <div class="sub-f" id="sub-fs">
+            <label class="sub-l hidden" id="sub-opt-files-lbl">Optional files (up to 3)</label>
+            <div class="sub-drop" id="sub-dz" tabindex="0" role="button">
+              <b>Drop files here</b> or click to browse<br />
+              <span style="font-size:12px;">.py .zip .pcap .txt .png .elf and more · up to 10 MB each</span>
+            </div>
+            <input type="file" id="sub-fi" multiple class="hidden" />
+            <div id="sub-fl"></div>
+          </div>
+        </div>
+
+        <div class="sub-step" id="s4">
+          <h3><b>4</b>Description</h3>
+          <p class="sub-help">Tell solvers the scenario, what to inspect, and the flag format.</p>
+          <div class="sub-f">
+            <div class="sub-row">
+              <label class="sub-l" for="sub-de" style="margin:0;">Description and instructions</label>
+              <button type="button" class="sub-mini" id="sub-tpl">Insert template</button>
+            </div>
+            <textarea id="sub-de" style="margin-top:8px;" placeholder="Describe the scenario, what files or service to inspect, and the expected flag format (e.g. BH{...})."></textarea>
+            <div class="sub-row">
+              <div class="sub-err" id="sub-dr"></div>
+              <span class="sub-help" style="margin:6px 0 0;" id="sub-dc">0 characters</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-step" id="s5">
+          <h3><b>5</b>Flag</h3>
+          <p class="sub-help">Stored on the server only. Players never see it.</p>
+          <div class="sub-f">
+            <label class="sub-l" for="sub-fg">Flag</label>
+            <input type="text" id="sub-fg" class="sub-mono" placeholder="BH{example_flag}" autocomplete="off" spellcheck="false" />
+            <div class="sub-err" id="sub-fe"></div>
+            <label class="sub-l">How should answers be matched?</label>
+            <div class="sub-seg" id="sub-mt">
+              <button type="button" class="on" data-v="static">Exact</button>
+              <button type="button" data-v="case_insensitive">Ignore case</button>
+              <button type="button" data-v="regex">Regex</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sub-step" id="s6" style="border:0;">
+          <h3><b>6</b>Hints <span style="color:var(--muted); font-weight:400; font-size:14px;">(optional)</span></h3>
+          <p class="sub-help">Players can pay points to unlock a hint. Use small costs like 15, 30 or 50.</p>
+          <div class="sub-f">
+            <div id="sub-hl"></div>
+            <button type="button" class="sub-mini" id="sub-ah">+ Add hint</button>
+          </div>
+        </div>
+
+        <div class="sub-bar">
+          <div class="sub-prog">
+            <span id="sub-pt">0 of 5 steps done</span>
+            <div><b id="sub-pb"></b></div>
+          </div>
+          <button type="button" class="sub-go" id="sub-go" disabled>Submit for review</button>
+        </div>
+        <div class="msg" id="sub-submit-msg" style="margin: 0 24px 16px;"></div>
+      </div>
+
+      <aside class="sub-side">
+        <div class="sub-card">
+          <h4>Points preview</h4>
+          <div class="sub-kv"><span>Monthly budget</span><b id="sub-kb">{{ available_points }} pts</b></div>
+          <div class="sub-kv neg"><span>This challenge</span><b id="sub-kc">-100 pts</b></div>
+          <div class="sub-bud"><i id="sub-b1" style="background:#ffb347;"></i><i id="sub-b2" style="background:#2fe58a;"></i></div>
+          <div class="sub-kv tot" id="sub-kt"><span>After upload</span><b id="sub-ka">{{ available_points - 100 }} pts</b></div>
+          <div class="sub-err" id="sub-ke"></div>
+        </div>
+
+        <div class="sub-card">
+          <h4>Before you submit</h4>
+          <ul class="sub-ck" id="sub-ck"></ul>
+          <label class="sub-conf">
+            <input type="checkbox" id="sub-cf" />
+            I checked that the real flag is not inside any downloadable file.
+          </label>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="sub-pane" id="sub-pane-gd">
+    <div class="sub-g3">
+      <div class="sub-card">
+        <h4>Static challenges</h4>
+        <p>Upload up to 3 files. We host them for you. Keep the flag encrypted, encoded or hidden in logic, never in plain text inside a .py or .txt file.</p>
+      </div>
+      <div class="sub-card">
+        <h4>Hosted challenges</h4>
+        <p>Give a URL or an nc host and port. Check that it is reachable from outside before you submit, and keep it online until review is done.</p>
+      </div>
+      <div class="sub-card">
+        <h4>Review process</h4>
+        <p>An admin tests your challenge and approves it or sends feedback. Approved challenges go live in the Arena. Rejected or withdrawn challenges refund your points.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sub-pane" id="sub-pane-my">
+    <div class="sub-card" id="sub-sl"></div>
+  </div>
+</div>
+
+<script id="submit-seed" type="application/json">
+{"budget": {{ available_points }}, "subs": {{ my_submissions | tojson }}}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/submit_challenge.js?v=20261202c"></script>
+{% endblock %}

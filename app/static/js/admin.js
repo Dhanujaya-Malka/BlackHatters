@@ -833,4 +833,59 @@
       }
     });
   });
+
+  /* 11. User-Submitted Challenges Review Queue */
+  document.querySelectorAll("[data-test-sub-flag]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-test-sub-flag");
+      const inp = document.getElementById(`test-flag-in-${id}`);
+      const resEl = document.getElementById(`test-flag-res-${id}`);
+      if (!inp || !inp.value.trim()) return;
+      try {
+        const res = await BH.apiFetch(`/api/admin/challenge-submissions/${id}/test-flag`, {
+          method: "POST",
+          body: JSON.stringify({ flag: inp.value.trim() }),
+        });
+        if (resEl) {
+          resEl.textContent = res.matched ? "MATCHED" : "NO MATCH";
+          resEl.style.color = res.matched ? "var(--green)" : "var(--red)";
+        }
+      } catch (err) {
+        if (resEl) {
+          resEl.textContent = err.message;
+          resEl.style.color = "var(--red)";
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-approve-sub]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-approve-sub");
+      if (!confirm("Approve and publish this challenge to the live Arena?")) return;
+      try {
+        await BH.apiFetch(`/api/admin/challenge-submissions/${id}/approve`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-reject-sub]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-reject-sub");
+      const feedback = prompt("Optional reason for rejection (coins will be refunded to the user):", "");
+      if (feedback === null) return;
+      try {
+        await BH.apiFetch(`/api/admin/challenge-submissions/${id}/reject`, {
+          method: "POST",
+          body: JSON.stringify({ feedback }),
+        });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
 })(window.BH);

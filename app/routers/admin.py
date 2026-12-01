@@ -1,11 +1,11 @@
 import csv
 import io
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -17,6 +17,8 @@ from app.models import (
     CTFConfig,
     Challenge,
     ChallengeFile,
+    ChallengeSubmission,
+    ChallengeSubmissionFile,
     Hint,
     LoginLog,
     Notification,
@@ -35,8 +37,8 @@ from app.services.events_service import (
     ensure_default_events,
     save_event_poster,
 )
-from app.services.file_service import delete_stored_file, validate_and_save_upload
-from app.services.flag_checker import validate_regex_pattern
+from app.services.file_service import delete_stored_file, safe_resolve_upload_path, validate_and_save_upload
+from app.services.flag_checker import validate_regex_pattern, verify_flag
 from app.services.notifications_service import create_event
 from app.services.scoring import get_scoreboard_data, sync_challenge_points
 from app.services.security import (
@@ -150,6 +152,42 @@ def admin_dashboard_page(
 
     pending_users = [u for u in users if not u.is_verified]
     upcoming_events = ensure_default_events(db)
+    raw_chal_subs = (
+        db.query(ChallengeSubmission)
+        .order_by(ChallengeSubmission.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    pending_chal_subs = []
+    reviewed_chal_subs = []
+    for cs in raw_chal_subs:
+        try:
+            parsed_hints = json.loads(cs.hints_json or "[]")
+            if not isinstance(parsed_hints, list):
+                parsed_hints = []
+        except ValueError:
+            parsed_hints = []
+        item = {
+            "id": cs.id,
+            "author": cs.user.username if cs.user else f"User #{cs.user_id}",
+            "mode": cs.mode,
+            "title": cs.title,
+            "category": cs.category,
+            "points": cs.points,
+            "description": cs.description,
+            "connection_info": cs.connection_info,
+            "flag": cs.flag,
+            "flag_type": cs.flag_type,
+            "hints": parsed_hints,
+            "files": [{"id": f.id, "name": f.original_filename, "size": f.file_size} for f in cs.files],
+            "status": cs.status,
+            "admin_feedback": cs.admin_feedback or "",
+            "created_at": cs.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        }
+        if cs.status == "pending":
+            pending_chal_subs.append(item)
+        else:
+            reviewed_chal_subs.append(item)
 
     csrf_token = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
@@ -169,6 +207,8 @@ def admin_dashboard_page(
             "login_logs": login_logs,
             "last_login_map": last_login_map,
             "upcoming_events": upcoming_events,
+            "pending_chal_subs": pending_chal_subs,
+            "reviewed_chal_subs": reviewed_chal_subs,
             "max_upload_mb": settings.MAX_UPLOAD_SIZE_MB,
             "csrf_token": csrf_token,
         },
@@ -896,5 +936,144 @@ async def api_admin_delete_event(
         raise HTTPException(status_code=404, detail="Event not found.")
     delete_event_poster(ev.image_url)
     db.delete(ev)
+    db.commit()
+    return {"ok": True}
+
+
+class ReviewRejectPayload(BaseModel):
+    feedback: str = Field(default="", max_length=1000)
+
+
+class ReviewFlagTestPayload(BaseModel):
+    flag: str = Field(..., min_length=1, max_length=255)
+
+
+@router.get("/api/admin/challenge-submissions/{sub_id}/files/{file_id}/download")
+def api_admin_download_submission_file(
+    sub_id: int,
+    file_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+):
+    sf = (
+        db.query(ChallengeSubmissionFile)
+        .filter(ChallengeSubmissionFile.id == file_id, ChallengeSubmissionFile.submission_id == sub_id)
+        .first()
+    )
+    if not sf:
+        raise HTTPException(status_code=404, detail="File not found.")
+    path = safe_resolve_upload_path(sf.filename)
+    return FileResponse(path=str(path), filename=sf.original_filename, media_type="application/octet-stream")
+
+
+@router.post("/api/admin/challenge-submissions/{sub_id}/test-flag")
+async def api_admin_test_submission_flag(
+    sub_id: int,
+    payload: ReviewFlagTestPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    sub = db.query(ChallengeSubmission).filter(ChallengeSubmission.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    matched = verify_flag(payload.flag, sub.flag, sub.flag_type)
+    return {"ok": True, "matched": matched}
+
+
+@router.post("/api/admin/challenge-submissions/{sub_id}/approve")
+async def api_admin_approve_submission(
+    sub_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    sub = db.query(ChallengeSubmission).filter(ChallengeSubmission.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.status != "pending":
+        raise HTTPException(status_code=400, detail="Submission already reviewed.")
+
+    desc = sub.description
+    if sub.mode == "hosted" and sub.connection_info:
+        desc = f"{desc}\n\nConnection: {sub.connection_info}"
+
+    ch = Challenge(
+        title=sub.title,
+        category=sub.category,
+        description=desc,
+        points=sub.points,
+        is_dynamic=False,
+        flag=sub.flag,
+        flag_type=sub.flag_type,
+        is_hidden=False,
+        ai_hint_enabled=True,
+        expires_at=utcnow() + timedelta(days=5),
+    )
+    db.add(ch)
+    db.flush()
+
+    for sf in sub.files:
+        db.add(ChallengeFile(
+            challenge_id=ch.id,
+            filename=sf.filename,
+            original_filename=sf.original_filename,
+            file_size=sf.file_size,
+        ))
+
+    if sub.hints_json:
+        try:
+            hints = json.loads(sub.hints_json)
+            for idx, h in enumerate(hints, start=1):
+                if isinstance(h, dict) and str(h.get("content", "")).strip():
+                    db.add(Hint(
+                        challenge_id=ch.id,
+                        content=str(h["content"]).strip(),
+                        cost=max(0, int(h.get("cost") or 10)),
+                        order=idx,
+                    ))
+        except ValueError:
+            pass
+
+    sub.status = "approved"
+    sub.published_challenge_id = ch.id
+    sub.reviewed_at = utcnow()
+    create_event(
+        db,
+        kind="notification",
+        severity="green",
+        title="Challenge Approved!",
+        message=f"Your submitted challenge '{sub.title}' ({sub.points} pts) was approved and is now live in the Arena.",
+        target_user_id=sub.user_id,
+    )
+    db.commit()
+    return {"ok": True, "challenge_id": ch.id}
+
+
+@router.post("/api/admin/challenge-submissions/{sub_id}/reject")
+async def api_admin_reject_submission(
+    sub_id: int,
+    payload: ReviewRejectPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    sub = db.query(ChallengeSubmission).filter(ChallengeSubmission.id == sub_id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.status != "pending":
+        raise HTTPException(status_code=400, detail="Submission already reviewed.")
+
+    sub.status = "rejected"
+    sub.admin_feedback = payload.feedback.strip() or "Rejected by admin review. Points refunded."
+    sub.reviewed_at = utcnow()
+    create_event(
+        db,
+        kind="notification",
+        severity="red",
+        title="Challenge Submission Rejected (Points Refunded)",
+        message=f"'{sub.title}' was not approved: {sub.admin_feedback} ({sub.points} points refunded to your monthly budget.)",
+        target_user_id=sub.user_id,
+    )
     db.commit()
     return {"ok": True}

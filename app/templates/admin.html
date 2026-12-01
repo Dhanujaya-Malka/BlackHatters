@@ -21,6 +21,7 @@
   <!-- Admin Navigation Tabs -->
   <div class="admin-tabs">
     <button type="button" class="tab-btn admin-tab-btn active" data-tab="challenges">Challenges &amp; Hints</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="chalsub">Submitted Challenges{% if pending_chal_subs %} ({{ pending_chal_subs | length }} Pending){% endif %}</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="events">Upcoming Events</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users %} ({{ pending_users | length }} Pending){% endif %}</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="submissions">Submissions Log</button>
@@ -768,9 +769,109 @@
       </div>
     </div>
   </div>
+
+  <!-- TAB: USER-SUBMITTED CHALLENGES REVIEW QUEUE -->
+  <div class="admin-tab-panel" id="tab-chalsub">
+    <div class="panel" style="margin-bottom: 24px;">
+      <div class="section-tag" style="color: {{ 'var(--red)' if pending_chal_subs else 'var(--green)' }}; margin-bottom: 14px;">
+        PENDING CHALLENGE REVIEWS ({{ pending_chal_subs | length }})
+      </div>
+      {% if pending_chal_subs %}
+        <div style="display:grid; gap:18px;">
+          {% for cs in pending_chal_subs %}
+            <div class="panel" style="padding:18px; border-color: rgba(255, 179, 71, 0.35);">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
+                <div>
+                  <span class="status-badge status-white">{{ cs.category | upper }}</span>
+                  <span class="status-badge status-ok">{{ cs.points }} PTS</span>
+                  <span class="status-badge status-white">{{ cs.mode | upper }}</span>
+                  <h3 style="margin:8px 0 4px;">{{ cs.title }}</h3>
+                  <div style="color:var(--dim); font-family:var(--font-mono); font-size:0.78rem;">
+                    Submitted by <strong>{{ cs.author }}</strong> · {{ cs.created_at }} · Match: {{ cs.flag_type }}
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" data-approve-sub="{{ cs.id }}">Approve &amp; Publish</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-reject-sub="{{ cs.id }}">Reject &amp; Refund</button>
+                </div>
+              </div>
+
+              <div style="background:#070709; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; white-space:pre-wrap; color:var(--muted); font-size:0.88rem; line-height:1.55;">{{ cs.description }}</div>
+
+              {% if cs.connection_info %}
+                <div style="font-family:var(--font-mono); font-size:0.82rem; margin-bottom:10px;">
+                  Connection: <strong style="color:var(--green);">{{ cs.connection_info }}</strong>
+                </div>
+              {% endif %}
+
+              {% if cs.files %}
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                  {% for f in cs.files %}
+                    <a class="file-chip" href="/api/admin/challenge-submissions/{{ cs.id }}/files/{{ f.id }}/download">
+                      &darr; {{ f.name }} ({{ (f.size // 1024) if f.size >= 1024 else 1 }} KB)
+                    </a>
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+              {% if cs.hints %}
+                <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--dim); margin-bottom:10px;">
+                  Hints:
+                  {% for h in cs.hints %}
+                    <span class="cyber-tag">{{ h.content }} ({{ h.cost }} pts)</span>
+                  {% endfor %}
+                </div>
+              {% endif %}
+
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--line);">
+                <span style="font-family:var(--font-mono); font-size:0.78rem; color:var(--dim);">Flag: <code style="color:var(--green);">{{ cs.flag }}</code></span>
+                <input type="text" class="cyber-input" style="max-width:260px; padding:6px 10px;" placeholder="Test flag here..." id="test-flag-in-{{ cs.id }}" />
+                <button type="button" class="btn btn-secondary btn-sm" data-test-sub-flag="{{ cs.id }}">Test Flag</button>
+                <span id="test-flag-res-{{ cs.id }}" style="font-family:var(--font-mono); font-size:0.78rem;"></span>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p style="color:var(--muted); font-size:0.88rem;">No user-submitted challenges awaiting review.</p>
+      {% endif %}
+    </div>
+
+    {% if reviewed_chal_subs %}
+      <div class="panel">
+        <div class="section-tag">RECENTLY REVIEWED SUBMISSIONS</div>
+        <div class="board-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th>TITLE</th>
+                <th>AUTHOR</th>
+                <th>POINTS</th>
+                <th>STATUS</th>
+                <th>FEEDBACK</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for rs in reviewed_chal_subs %}
+                <tr>
+                  <td>{{ rs.title }}</td>
+                  <td>{{ rs.author }}</td>
+                  <td>{{ rs.points }}</td>
+                  <td>
+                    <span class="status-badge {{ 'status-ok' if rs.status == 'approved' else 'status-err' }}">{{ rs.status | upper }}</span>
+                  </td>
+                  <td style="color:var(--dim); font-size:0.8rem;">{{ rs.admin_feedback or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/admin.js?v=20261201a"></script>
+<script src="/static/js/admin.js?v=20261202a"></script>
 {% endblock %}

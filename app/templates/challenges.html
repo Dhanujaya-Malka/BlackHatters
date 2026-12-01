@@ -22,6 +22,7 @@
       {% endif %}
       <div class="stat-chip">SCORE: <strong id="user-score">{{ score }}</strong> PTS</div>
       <div class="stat-chip">SOLVED: <strong id="solved-count">{{ solved_count }}</strong> / {{ total_count }}</div>
+      <a href="/submit" class="btn btn-primary btn-sm">+ Submit Challenge</a>
     </div>
   </div>
 
@@ -50,16 +51,23 @@
         </div>
         <div class="chal-grid">
           {% for ch in items %}
-            <div class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %}" data-id="{{ ch.id }}">
-              <div class="cat">{{ ch.category | upper }}</div>
-              <h3>{{ ch.title }}</h3>
-              <p>{{ ch.summary }}</p>
+            <div
+              class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %}"
+              data-id="{{ ch.id }}"
+              data-exp="{{ ch.expires_at_iso or '' }}"
+              data-created="{{ ch.created_at_iso or '' }}"
+            >
               {% if ch.expires_at_iso %}
-                <div class="chal-exp" data-exp="{{ ch.expires_at_iso }}"></div>
+                <div class="ex" data-ex-strip></div>
               {% endif %}
-              <div class="chal-footer">
-                <span class="pt">{{ ch.points }} PTS</span>
-                <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+              <div class="chal-bd">
+                <div class="cat">{{ ch.category | upper }}</div>
+                <h3>{{ ch.title }}</h3>
+                <p>{{ ch.summary }}</p>
+                <div class="chal-footer">
+                  <span class="pt">{{ ch.points }} PTS</span>
+                  <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+                </div>
               </div>
             </div>
           {% endfor %}
@@ -133,5 +141,5 @@
 
 {% block scripts %}
 <script src="/static/js/ascii-portrait.js"></script>
-<script src="/static/js/challenges.js?v=20261201a"></script>
+<script src="/static/js/challenges.js?v=20261202b"></script>
 {% endblock %}

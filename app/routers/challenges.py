@@ -1,7 +1,8 @@
+import json
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -16,6 +17,8 @@ from app.models import (
     CTFConfig,
     Challenge,
     ChallengeFile,
+    ChallengeSubmission,
+    ChallengeSubmissionFile,
     Hint,
     HintUnlock,
     Solve,
@@ -23,10 +26,10 @@ from app.models import (
     utcnow,
 )
 from app.services.ai_hints import request_ai_hint
-from app.services.file_service import safe_resolve_upload_path
-from app.services.flag_checker import process_flag_submission
+from app.services.file_service import delete_stored_file, safe_resolve_upload_path, validate_and_save_upload
+from app.services.flag_checker import process_flag_submission, validate_regex_pattern
 from app.services.rate_limit import get_client_ip, get_user_or_ip_key, limiter
-from app.services.scoring import get_entity_score
+from app.services.scoring import get_entity_score, get_monthly_submission_budget
 from app.services.security import attach_csrf_cookie, enforce_csrf, get_or_create_csrf_token
 
 router = APIRouter()
@@ -85,6 +88,7 @@ def challenges_page(
             "is_hidden": ch.is_hidden,
             "solved": ch.id in solved_ids,
             "solves_count": solve_count,
+            "created_at_iso": (ch.created_at.isoformat() + "Z") if ch.created_at else None,
             "expires_at_iso": (ch.expires_at.isoformat() + "Z") if ch.expires_at else None,
             "summary": (ch.description[:95] + "...") if len(ch.description) > 95 else ch.description,
         })
@@ -388,3 +392,195 @@ async def api_ai_hint(
         "limit": config.ai_hint_limit_per_user,
         "user_score": get_entity_score(db, user, config),
     }
+
+
+@router.get("/submit", response_class=HTMLResponse)
+def submit_challenge_page(
+    request: Request,
+    user: User = Depends(require_user_page),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    available_points = get_monthly_submission_budget(db, user)
+    my_subs = (
+        db.query(ChallengeSubmission)
+        .filter(ChallengeSubmission.user_id == user.id)
+        .order_by(ChallengeSubmission.created_at.desc())
+        .all()
+    )
+    subs_payload = [
+        {
+            "id": s.id,
+            "title": s.title,
+            "category": s.category,
+            "points": s.points,
+            "mode": s.mode,
+            "status": s.status,
+            "admin_feedback": s.admin_feedback or "",
+            "created_at": s.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        }
+        for s in my_subs
+    ]
+    csrf_token = get_or_create_csrf_token(request)
+    response = templates.TemplateResponse(
+        request=request,
+        name="submit_challenge.html",
+        context={
+            "title": "Submit a Challenge",
+            "current_user": user,
+            "config": config,
+            "available_points": available_points,
+            "my_submissions": subs_payload,
+            "csrf_token": csrf_token,
+        },
+    )
+    attach_csrf_cookie(response, csrf_token)
+    return response
+
+
+@router.post("/api/submissions")
+async def api_create_challenge_submission(
+    mode: str = Form(...),
+    title: str = Form(...),
+    category: str = Form(...),
+    points: int = Form(...),
+    description: str = Form(...),
+    connection_info: str = Form(""),
+    flag: str = Form(...),
+    flag_type: str = Form("static"),
+    hints_json: str = Form("[]"),
+    files: List[UploadFile] = File(default=[]),
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+    _: None = Depends(enforce_csrf),
+):
+    if mode not in ("static", "hosted"):
+        raise HTTPException(status_code=400, detail="Mode must be 'static' or 'hosted'.")
+    clean_title = title.strip()
+    if len(clean_title) < 5 or len(clean_title) > 150:
+        raise HTTPException(status_code=400, detail="Title must be 5-150 characters.")
+    if points < 10 or points > 3000:
+        raise HTTPException(status_code=400, detail="Points must be between 10 and 3,000.")
+
+    available_points = get_monthly_submission_budget(db, user)
+    if points > available_points:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Not enough monthly points ({available_points} remaining this month). Lower the points or withdraw a pending submission.",
+        )
+
+    clean_desc = description.strip()
+    if len(clean_desc) < 30 or "BH{" not in clean_desc:
+        raise HTTPException(status_code=400, detail="Description must be at least 30 characters and mention the BH{...} flag format.")
+
+    clean_flag = flag.strip()
+    if not clean_flag:
+        raise HTTPException(status_code=400, detail="Flag is required.")
+    if flag_type not in ("static", "case_insensitive", "regex"):
+        raise HTTPException(status_code=400, detail="Invalid flag matching mode.")
+    if flag_type == "regex":
+        err = validate_regex_pattern(clean_flag)
+        if err:
+            raise HTTPException(status_code=400, detail=err)
+
+    try:
+        parsed_hints = json.loads(hints_json or "[]")
+        if not isinstance(parsed_hints, list):
+            parsed_hints = []
+    except ValueError:
+        parsed_hints = []
+
+    clean_hints = []
+    for h in parsed_hints[:3]:
+        if isinstance(h, dict):
+            htxt = str(h.get("content", "")).strip()
+            hcost = int(h.get("cost") or 0)
+            if not htxt or hcost <= 0 or hcost >= points:
+                raise HTTPException(status_code=400, detail="Each hint must have text and a cost lower than the challenge points.")
+            clean_hints.append({"content": htxt, "cost": hcost})
+
+    valid_files = [f for f in files if f and f.filename]
+    if len(valid_files) > 3:
+        raise HTTPException(status_code=400, detail="Maximum 3 files allowed.")
+    if mode == "static":
+        if len(valid_files) < 1:
+            raise HTTPException(status_code=400, detail="Static challenges require 1 to 3 uploaded files.")
+    else:
+        conn = connection_info.strip()
+        if not conn:
+            raise HTTPException(status_code=400, detail="Hosted challenges require a URL or nc host/port.")
+
+    saved_files = []
+    try:
+        for f in valid_files:
+            stored_name, orig_name, size_bytes = await validate_and_save_upload(f)
+            saved_files.append((stored_name, orig_name, size_bytes))
+    except Exception:
+        for stored_name, _, _ in saved_files:
+            delete_stored_file(stored_name)
+        raise
+
+    sub = ChallengeSubmission(
+        user_id=user.id,
+        mode=mode,
+        title=clean_title,
+        category=category.strip()[:50] or "Misc",
+        points=points,
+        description=clean_desc,
+        connection_info=connection_info.strip()[:255] if mode == "hosted" else None,
+        flag=clean_flag,
+        flag_type=flag_type,
+        hints_json=json.dumps(clean_hints) if clean_hints else None,
+        status="pending",
+    )
+    db.add(sub)
+    db.flush()
+
+    for stored_name, orig_name, size_bytes in saved_files:
+        db.add(ChallengeSubmissionFile(
+            submission_id=sub.id,
+            filename=stored_name,
+            original_filename=orig_name,
+            file_size=size_bytes,
+        ))
+
+    db.commit()
+    db.refresh(sub)
+    new_points = get_monthly_submission_budget(db, user)
+    return {
+        "ok": True,
+        "id": sub.id,
+        "available_points": new_points,
+        "submission": {
+            "id": sub.id,
+            "title": sub.title,
+            "category": sub.category,
+            "points": sub.points,
+            "mode": sub.mode,
+            "status": sub.status,
+            "admin_feedback": "",
+            "created_at": sub.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        },
+    }
+
+
+@router.post("/api/submissions/{sub_id}/withdraw")
+async def api_withdraw_challenge_submission(
+    sub_id: int,
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+    _: None = Depends(enforce_csrf),
+):
+    sub = db.query(ChallengeSubmission).filter(ChallengeSubmission.id == sub_id, ChallengeSubmission.user_id == user.id).first()
+    if not sub:
+        raise HTTPException(status_code=404, detail="Submission not found.")
+    if sub.status != "pending":
+        raise HTTPException(status_code=400, detail="Only pending submissions can be withdrawn.")
+
+    for sf in sub.files:
+        delete_stored_file(sf.filename)
+    db.delete(sub)
+    db.commit()
+    return {"ok": True, "available_points": get_monthly_submission_budget(db, user)}

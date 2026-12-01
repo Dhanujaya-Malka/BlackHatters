@@ -36,6 +36,67 @@
   }
 
   function tickExpiries() {
+    const D = 86400;
+    const H = 3600;
+    const CIRC = 125.66;
+    const TL = { "": "Plenty of time", warn: "Ending soon", crit: "Last chance", gone: "Closed" };
+    const CLOCK_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+    const LOCK_SVG =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+    function buildDigitsHtml(s) {
+      const d = Math.floor(s / D);
+      const h = Math.floor((s % D) / H);
+      const m = Math.floor((s % H) / 60);
+      const x = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      const parts =
+        d > 0
+          ? [[d, "d"], [pad(h), "h"], [pad(m), "m"]]
+          : h > 0
+          ? [[pad(h), "h"], [pad(m), "m"], [pad(x), "s"]]
+          : [[pad(m), "m"], [pad(x), "s"]];
+      return parts.map(([v, u]) => `<span>${v}<em>${u}</em></span>`).join("");
+    }
+
+    document.querySelectorAll(".chal[data-exp]").forEach((card) => {
+      const expIso = card.getAttribute("data-exp");
+      const strip = card.querySelector("[data-ex-strip]");
+      if (!expIso || !strip) return;
+      const expMs = new Date(expIso).getTime();
+      if (!Number.isFinite(expMs)) return;
+
+      const createdIso = card.getAttribute("data-created");
+      const createdMs = createdIso ? new Date(createdIso).getTime() : NaN;
+      const winSec =
+        Number.isFinite(createdMs) && expMs > createdMs
+          ? Math.max(3600, Math.floor((expMs - createdMs) / 1000))
+          : 5 * D;
+
+      const s = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+      const k = s <= 0 ? "gone" : s < H ? "crit" : s < D ? "warn" : "";
+      const gone = k === "gone";
+      const offset = gone ? CIRC : CIRC * (1 - Math.min(1, s / winSec));
+
+      card.classList.remove("warn", "crit", "exp");
+      if (k === "warn" || k === "crit") card.classList.add(k);
+      if (gone) card.classList.add("exp");
+
+      if (!strip.dataset.init) {
+        strip.dataset.init = "1";
+        strip.innerHTML =
+          `<div class="ring"><svg class="r" viewBox="0 0 50 50"><circle class="bg" cx="25" cy="25" r="20"/><circle class="fg" cx="25" cy="25" r="20"/></svg><div class="ic"></div></div>` +
+          `<div class="tx"><small></small><div class="dg"></div></div><span class="tier"></span>`;
+      }
+      strip.className = "ex" + (k ? " " + k : "");
+      strip.querySelector(".ic").innerHTML = gone ? LOCK_SVG : CLOCK_SVG;
+      strip.querySelector(".tx small").textContent = gone ? "Submissions closed" : "Expires in";
+      strip.querySelector(".dg").innerHTML = gone ? "<span>Expired</span>" : buildDigitsHtml(s);
+      strip.querySelector(".tier").textContent = TL[k];
+      strip.querySelector(".fg").style.strokeDashoffset = String(offset);
+    });
+
     document.querySelectorAll(".chal-exp[data-exp]").forEach((el) => {
       const info = formatExpiryText(el.getAttribute("data-exp"));
       el.textContent = info.text;
