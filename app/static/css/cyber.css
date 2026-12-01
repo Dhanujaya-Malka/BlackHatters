@@ -1537,6 +1537,12 @@ h1.glitch.on::after {
   color: var(--green);
 }
 
+.chal[data-exp]:not([data-exp=""]).done::after,
+.chal[data-exp]:not([data-exp=""]).hidden-chal::before {
+  top: 96px;
+  right: 22px;
+}
+
 .chal.hidden-chal::before {
   content: "HIDDEN";
   position: absolute;
