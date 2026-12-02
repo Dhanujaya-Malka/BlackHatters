@@ -30,7 +30,7 @@ def init_db():
             print("[+] Migrated ctf_config: added 45-day scoreboard season columns.")
         if "require_kali_for_challenges" not in cols:
             with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT 1"))
+                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT TRUE"))
             print("[+] Migrated ctf_config: added require_kali_for_challenges column.")
     if "users" in insp.get_table_names():
         ucols = {c["name"] for c in insp.get_columns("users")}

@@ -56,7 +56,7 @@ if "ctf_config" in _insp.get_table_names():
             _conn.execute(_sa_text("UPDATE ctf_config SET season_started_at = :now WHERE season_started_at IS NULL"), {"now": _utcnow()})
     if "require_kali_for_challenges" not in _cfg_cols:
         with engine.begin() as _conn:
-            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT 1"))
+            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT TRUE"))
 
 app = FastAPI(
     title=settings.APP_NAME,
