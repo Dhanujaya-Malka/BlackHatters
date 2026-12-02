@@ -48,7 +48,8 @@
 
       <div class="arena-stats" style="margin-left:auto;">
         <div class="stat-chip">RANK: <strong>#{{ rank if rank else '—' }}</strong></div>
-        <div class="stat-chip">SCORE: <strong>{{ score }}</strong> PTS</div>
+        <div class="stat-chip">LIFETIME: <strong style="color: var(--green);">{{ score }}</strong> PTS</div>
+        <div class="stat-chip">SEASON #{{ season_number }}: <strong>{{ season_score }}</strong> PTS</div>
         <div class="stat-chip">SOLVES: <strong>{{ solves | length }}</strong></div>
       </div>
     </div>

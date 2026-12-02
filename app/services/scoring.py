@@ -45,31 +45,71 @@ def sync_challenge_points(db: Session, challenge: Challenge) -> int:
     return new_points
 
 
-def get_entity_score(db: Session, user: User, config: CTFConfig) -> int:
-    """Return total current score for a user (or their team in teams mode)."""
+def ensure_active_season(db: Session, config: CTFConfig) -> Tuple[int, datetime, datetime]:
+    """
+    Ensure the current 45-day (1 month 15 days) scoreboard season is active.
+    Automatically rolls over to the next season when season_ends_at is reached.
+    """
+    dur_days = max(1, int(getattr(config, "season_duration_days", 45) or 45))
+    changed = False
+    if not getattr(config, "season_started_at", None):
+        config.season_started_at = utcnow()
+        if not getattr(config, "season_number", None):
+            config.season_number = 1
+        changed = True
+
+    now = utcnow()
+    start_at = config.season_started_at
+    end_at = start_at + timedelta(days=dur_days)
+    while now >= end_at:
+        config.season_number = (config.season_number or 1) + 1
+        start_at = end_at
+        config.season_started_at = start_at
+        end_at = start_at + timedelta(days=dur_days)
+        changed = True
+
+    if changed:
+        db.commit()
+    return int(config.season_number or 1), start_at, end_at
+
+
+def _season_filter_start(db: Session, config: CTFConfig) -> Optional[datetime]:
+    """Return the lower timestamp bound for scoreboard queries (None during Season 1)."""
+    season_num, start_at, _ = ensure_active_season(db, config)
+    return start_at if season_num > 1 else None
+
+
+def get_entity_score(db: Session, user: User, config: CTFConfig, lifetime: bool = True) -> int:
+    """Return total score for a user/team (lifetime=True for all-time profile points, False for current season)."""
+    season_start: Optional[datetime] = None
+    if not lifetime:
+        season_start = _season_filter_start(db, config)
+
     if config.user_mode == "teams":
         if not user.team_id:
             return 0
-        solve_pts = sum(
-            s.points for s in db.query(Solve).filter(Solve.team_id == user.team_id).all()
-        )
-        hint_cost = sum(
-            h.cost for h in db.query(HintUnlock).filter(HintUnlock.team_id == user.team_id).all()
-        )
-        ai_cost = sum(
-            a.cost for a in db.query(AIHintLog).filter(AIHintLog.team_id == user.team_id).all()
-        )
+        solves_q = db.query(Solve).filter(Solve.team_id == user.team_id)
+        hints_q = db.query(HintUnlock).filter(HintUnlock.team_id == user.team_id)
+        ai_q = db.query(AIHintLog).filter(AIHintLog.team_id == user.team_id)
+        if season_start:
+            solves_q = solves_q.filter(Solve.solved_at >= season_start)
+            hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
+            ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
+        solve_pts = sum(s.points for s in solves_q.all())
+        hint_cost = sum(h.cost for h in hints_q.all())
+        ai_cost = sum(a.cost for a in ai_q.all())
         return solve_pts - hint_cost - ai_cost
 
-    solve_pts = sum(
-        s.points for s in db.query(Solve).filter(Solve.user_id == user.id).all()
-    )
-    hint_cost = sum(
-        h.cost for h in db.query(HintUnlock).filter(HintUnlock.user_id == user.id).all()
-    )
-    ai_cost = sum(
-        a.cost for a in db.query(AIHintLog).filter(AIHintLog.user_id == user.id).all()
-    )
+    solves_q = db.query(Solve).filter(Solve.user_id == user.id)
+    hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == user.id)
+    ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == user.id)
+    if season_start:
+        solves_q = solves_q.filter(Solve.solved_at >= season_start)
+        hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
+        ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
+    solve_pts = sum(s.points for s in solves_q.all())
+    hint_cost = sum(h.cost for h in hints_q.all())
+    ai_cost = sum(a.cost for a in ai_q.all())
     return solve_pts - hint_cost - ai_cost
 
 
@@ -107,6 +147,8 @@ def get_scoreboard_data(
     if config.is_frozen and config.frozen_at and not include_frozen_live:
         cutoff = config.frozen_at
 
+    season_start = _season_filter_start(db, config)
+
     online_cutoff = utcnow() - timedelta(seconds=90)
     online_user_ids = {
         row[0]
@@ -128,6 +170,10 @@ def get_scoreboard_data(
             solves_q = db.query(Solve).filter(Solve.team_id == team.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.team_id == team.id)
             ai_q = db.query(AIHintLog).filter(AIHintLog.team_id == team.id)
+            if season_start:
+                solves_q = solves_q.filter(Solve.solved_at >= season_start)
+                hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
+                ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
             if cutoff:
                 solves_q = solves_q.filter(Solve.solved_at <= cutoff)
                 hints_q = hints_q.filter(HintUnlock.unlocked_at <= cutoff)
@@ -168,6 +214,10 @@ def get_scoreboard_data(
             solves_q = db.query(Solve).filter(Solve.user_id == u.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == u.id)
             ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == u.id)
+            if season_start:
+                solves_q = solves_q.filter(Solve.solved_at >= season_start)
+                hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
+                ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
             if cutoff:
                 solves_q = solves_q.filter(Solve.solved_at <= cutoff)
                 hints_q = hints_q.filter(HintUnlock.unlocked_at <= cutoff)
@@ -224,6 +274,7 @@ def get_scoreboard_timeline(
     so the UI can plot a live rank-over-time chart.
     """
     board = get_scoreboard_data(db, config)[:top_n]
+    season_start = _season_filter_start(db, config)
     cutoff = config.frozen_at if (config.is_frozen and config.frozen_at) else None
 
     series: List[Dict[str, Any]] = []
@@ -237,6 +288,10 @@ def get_scoreboard_timeline(
             solves_q = db.query(Solve).filter(Solve.user_id == entry["id"])
             hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == entry["id"])
             ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == entry["id"])
+        if season_start:
+            solves_q = solves_q.filter(Solve.solved_at >= season_start)
+            hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
+            ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
 
         if cutoff:
             solves_q = solves_q.filter(Solve.solved_at <= cutoff)

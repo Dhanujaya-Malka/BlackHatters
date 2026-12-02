@@ -41,6 +41,14 @@ if "challenges" in _insp.get_table_names():
         with engine.begin() as _conn:
             _conn.execute(_sa_text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
             _conn.execute(_sa_text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": _default_exp})
+if "ctf_config" in _insp.get_table_names():
+    _cfg_cols = {c["name"] for c in _insp.get_columns("ctf_config")}
+    if "season_number" not in _cfg_cols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN season_number INTEGER NOT NULL DEFAULT 1"))
+            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN season_started_at TIMESTAMP"))
+            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN season_duration_days INTEGER NOT NULL DEFAULT 45"))
+            _conn.execute(_sa_text("UPDATE ctf_config SET season_started_at = :now WHERE season_started_at IS NULL"), {"now": _utcnow()})
 
 app = FastAPI(
     title=settings.APP_NAME,

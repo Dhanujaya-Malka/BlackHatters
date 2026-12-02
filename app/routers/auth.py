@@ -20,7 +20,7 @@ from app.models import CTFConfig, LoginLog, Solve, Team, User
 from app.services.events_service import delete_user_media, save_user_media
 from app.services.notifications_service import create_event
 from app.services.rate_limit import get_client_ip, limiter
-from app.services.scoring import get_entity_score, get_scoreboard_data
+from app.services.scoring import ensure_active_season, get_entity_score, get_scoreboard_data
 from app.services.security import (
     attach_csrf_cookie,
     clear_session_cookie,
@@ -318,7 +318,9 @@ def profile_page(
     db: Session = Depends(get_db),
     config: CTFConfig = Depends(get_ctf_config),
 ):
-    score = get_entity_score(db, user, config)
+    score = get_entity_score(db, user, config, lifetime=True)
+    season_score = get_entity_score(db, user, config, lifetime=False)
+    season_number, _, _ = ensure_active_season(db, config)
     board = get_scoreboard_data(db, config)
     entity_id = user.team_id if config.user_mode == "teams" else user.id
     my_rank = next((row["rank"] for row in board if row["id"] == entity_id), None)
@@ -347,6 +349,8 @@ def profile_page(
             "current_user": user,
             "config": config,
             "score": score,
+            "season_score": season_score,
+            "season_number": season_number,
             "rank": my_rank,
             "solves": solves,
             "csrf_token": csrf_token,

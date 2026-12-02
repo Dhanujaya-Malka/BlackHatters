@@ -21,6 +21,13 @@ def init_db():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE ctf_config ADD COLUMN ctf_rules TEXT"))
             print("[+] Migrated ctf_config: added ctf_rules column.")
+        if "season_number" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN season_number INTEGER NOT NULL DEFAULT 1"))
+                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN season_started_at TIMESTAMP"))
+                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN season_duration_days INTEGER NOT NULL DEFAULT 45"))
+                conn.execute(text("UPDATE ctf_config SET season_started_at = :now WHERE season_started_at IS NULL"), {"now": utcnow()})
+            print("[+] Migrated ctf_config: added 45-day scoreboard season columns.")
     if "users" in insp.get_table_names():
         ucols = {c["name"] for c in insp.get_columns("users")}
         if "is_verified" not in ucols:

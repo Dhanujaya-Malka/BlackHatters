@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal, get_db
 from app.dependencies import get_ctf_config, require_user_api, require_user_page
 from app.models import CTFConfig, User
-from app.services.scoring import get_scoreboard_data, get_scoreboard_timeline
+from app.services.scoring import ensure_active_season, get_scoreboard_data, get_scoreboard_timeline
 from app.services.security import attach_csrf_cookie, get_or_create_csrf_token
 
 router = APIRouter()
@@ -17,6 +17,7 @@ templates = Jinja2Templates(directory="app/templates")
 
 
 def _build_scoreboard_payload(db: Session, config: CTFConfig, user: User) -> dict:
+    season_num, season_start, season_end = ensure_active_season(db, config)
     board = get_scoreboard_data(db, config)
     timeline = get_scoreboard_timeline(db, config, top_n=8)
     my_entity_id = user.team_id if config.user_mode == "teams" else user.id
@@ -28,11 +29,16 @@ def _build_scoreboard_payload(db: Session, config: CTFConfig, user: User) -> dic
         "my_entity_id": my_entity_id,
         "challengers_total": len(board),
         "online_total": online_total,
+        "season_number": season_num,
+        "season_started_at": season_start.isoformat() + "Z",
+        "season_ends_at": season_end.isoformat() + "Z",
         "scoreboard": [
             {
                 "rank": row["rank"],
                 "id": row["id"],
                 "name": row["name"],
+                "avatar_url": row.get("avatar_url"),
+                "banner_url": row.get("banner_url"),
                 "score": row["score"],
                 "solves_count": row["solves_count"],
                 "hints_cost": row["hints_cost"],

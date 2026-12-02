@@ -17,6 +17,7 @@
       <div class="stat-chip">MODE: <strong>{{ config.user_mode | upper }}</strong></div>
       <div class="stat-chip">CHALLENGERS: <strong id="stat-challengers">{{ payload.challengers_total }}</strong></div>
       <div class="stat-chip">ONLINE: <strong id="stat-online" style="color: var(--green);">{{ payload.online_total }}</strong></div>
+      <div class="stat-chip">SEASON #<strong id="season-num">{{ payload.season_number }}</strong> RESETS IN: <strong id="season-countdown" style="color: var(--green);">--</strong></div>
       <div class="stat-chip" id="live-status" style="color: var(--green);">LIVE STREAM // CONNECTING</div>
     </div>
   </div>
@@ -63,5 +64,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/scoreboard.js?v=20261130d"></script>
+<script src="/static/js/scoreboard.js?v=20261202g"></script>
 {% endblock %}

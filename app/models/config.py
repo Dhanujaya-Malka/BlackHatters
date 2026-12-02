@@ -23,6 +23,11 @@ class CTFConfig(Base):
     ai_hint_limit_per_user = Column(Integer, default=5, nullable=False)
     ctf_rules = Column(Text, nullable=True)
 
+    # 45-day (1 month 15 days) Scoreboard Season cycle (Profile keeps lifetime points)
+    season_number = Column(Integer, default=1, nullable=False)
+    season_started_at = Column(DateTime, default=utcnow, nullable=True)
+    season_duration_days = Column(Integer, default=45, nullable=False)
+
 
 class AIHintLog(Base):
     """Tracks AI hint requests, costs, and model responses per user and challenge."""
