@@ -37,7 +37,7 @@ if "users" in _insp.get_table_names():
 if "challenges" in _insp.get_table_names():
     _ccols = {c["name"] for c in _insp.get_columns("challenges")}
     if "expires_at" not in _ccols:
-        _default_exp = _utcnow() + _timedelta(days=5)
+        _default_exp = _utcnow() + _timedelta(days=15)
         with engine.begin() as _conn:
             _conn.execute(_sa_text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
             _conn.execute(_sa_text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": _default_exp})

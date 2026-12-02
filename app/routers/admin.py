@@ -273,7 +273,7 @@ async def api_admin_create_challenge(
         flag_type=payload.flag_type,
         is_hidden=payload.is_hidden,
         ai_hint_enabled=payload.ai_hint_enabled,
-        expires_at=_parse_iso_dt(payload.expires_at),
+        expires_at=_parse_iso_dt(payload.expires_at) or (utcnow() + timedelta(days=15)),
     )
     db.add(ch)
     db.commit()
@@ -804,7 +804,7 @@ async def api_admin_bulk_import_challenges(
             flag_type=payload.flag_type,
             is_hidden=payload.is_hidden,
             ai_hint_enabled=payload.ai_hint_enabled,
-            expires_at=_parse_iso_dt(payload.expires_at),
+            expires_at=_parse_iso_dt(payload.expires_at) or (utcnow() + timedelta(days=15)),
         )
         db.add(ch)
         db.flush()
@@ -1008,7 +1008,7 @@ async def api_admin_approve_submission(
         flag_type=sub.flag_type,
         is_hidden=False,
         ai_hint_enabled=True,
-        expires_at=utcnow() + timedelta(days=5),
+        expires_at=utcnow() + timedelta(days=15),
     )
     db.add(ch)
     db.flush()

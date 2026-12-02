@@ -128,7 +128,7 @@
   }
 
   const expInput = document.getElementById("c-expires-at");
-  const exp5dBtn = document.getElementById("c-exp-5d");
+  const exp15dBtn = document.getElementById("c-exp-15d");
   const expClearBtn = document.getElementById("c-exp-clear");
 
   function toLocalInputVal(dateObj) {
@@ -136,9 +136,9 @@
     return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
   }
 
-  if (exp5dBtn && expInput) {
-    exp5dBtn.addEventListener("click", () => {
-      const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+  if (exp15dBtn && expInput) {
+    exp15dBtn.addEventListener("click", () => {
+      const d = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
       expInput.value = toLocalInputVal(d);
     });
   }

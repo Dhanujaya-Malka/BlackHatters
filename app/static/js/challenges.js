@@ -72,7 +72,7 @@
       const winSec =
         Number.isFinite(createdMs) && expMs > createdMs
           ? Math.max(3600, Math.floor((expMs - createdMs) / 1000))
-          : 5 * D;
+          : 15 * D;
 
       const s = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
       const k = s <= 0 ? "gone" : s < H ? "crit" : s < D ? "warn" : "";

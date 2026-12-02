@@ -38,11 +38,11 @@ def init_db():
     if "challenges" in insp.get_table_names():
         ccols = {c["name"] for c in insp.get_columns("challenges")}
         if "expires_at" not in ccols:
-            default_exp = utcnow() + timedelta(days=5)
+            default_exp = utcnow() + timedelta(days=15)
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
                 conn.execute(text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": default_exp})
-            print("[+] Migrated challenges: added expires_at (+5 days for existing challenges).")
+            print("[+] Migrated challenges: added expires_at (+15 days for existing challenges).")
     print("[+] Database tables ready.")
 
     db = SessionLocal()
