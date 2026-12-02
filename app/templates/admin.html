@@ -23,7 +23,7 @@
     <button type="button" class="tab-btn admin-tab-btn active" data-tab="challenges">Challenges &amp; Hints</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="chalsub">Submitted Challenges{% if pending_chal_subs %} ({{ pending_chal_subs | length }} Pending){% endif %}</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="events">Upcoming Events</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users %} ({{ pending_users | length }} Pending){% endif %}</button>
+    <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users or pending_appeals %} ({{ (pending_users | length) + (pending_appeals | length) }} Pending){% endif %}</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="submissions">Submissions Log</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="broadcast">Alerts &amp; Notifications</button>
     <button type="button" class="tab-btn admin-tab-btn" data-tab="config">CTF Control &amp; AI</button>
@@ -256,6 +256,43 @@
 
   <!-- TAB 2: USERS & TEAMS -->
   <div class="admin-tab-panel" id="tab-users">
+    {% if pending_appeals %}
+      <div class="panel" style="margin-bottom: 24px; border-color: rgba(255, 77, 94, 0.45);">
+        <div class="section-tag" style="color: var(--red); margin-bottom: 14px;">
+          SUSPENSION APPEALS — ADMIN ONLY ({{ pending_appeals | length }})
+        </div>
+        <div class="board-wrap">
+          <table class="board">
+            <thead>
+              <tr>
+                <th>OPERATOR</th>
+                <th>EMAIL</th>
+                <th>APPEAL MESSAGE</th>
+                <th>SUBMITTED (UTC)</th>
+                <th>ACTION</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for ap in pending_appeals %}
+                <tr>
+                  <td><strong>{{ ap.username }}</strong></td>
+                  <td style="color:var(--dim);">{{ ap.email }}</td>
+                  <td style="color:var(--muted); max-width:360px; white-space:pre-wrap;">{{ ap.message }}</td>
+                  <td style="color:var(--dim); font-size:0.75rem;">{{ ap.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                  <td>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-primary btn-sm" data-approve-appeal="{{ ap.id }}">Approve &amp; Unsuspend</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-dismiss-appeal="{{ ap.id }}">Dismiss</button>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+
     <div class="panel" style="margin-bottom: 24px;">
       <div class="section-tag" style="color: {{ 'var(--red)' if pending_users else 'var(--green)' }}; margin-bottom: 14px;">
         // PENDING ACCOUNT VERIFICATIONS ({{ pending_users | length }})
@@ -351,7 +388,13 @@
                     {% endif %}
                     <button type="button" class="btn btn-secondary btn-sm" data-role-user="{{ u.id }}">{{ 'Demote' if u.role == 'admin' else 'Make Admin' }}</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-reset-pw="{{ u.id }}">Reset PW</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-ban-user="{{ u.id }}">{{ 'Unsuspend' if u.is_banned else 'Suspend' }}</button>
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      data-ban-user="{{ u.id }}"
+                      data-ban-state="{{ '1' if u.is_banned else '0' }}"
+                      data-ban-name="{{ u.username }}"
+                    >{{ 'Unsuspend' if u.is_banned else 'Suspend' }}</button>
                   </div>
                 </td>
               </tr>
@@ -603,6 +646,9 @@
           <div class="section-tag" style="color:var(--green);">// ANTHROPIC AI HINT ASSISTANT</div>
           <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem; margin-bottom:10px;">
             <input type="checkbox" id="cfg-ai-enabled" {{ 'checked' if config.ai_hints_enabled else '' }} style="width:auto;" /> Enable AI Hint Assistant Globally
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem; margin-bottom:10px;">
+            <input type="checkbox" id="cfg-require-kali" {{ 'checked' if config.require_kali_for_challenges else '' }} style="width:auto;" /> Require Kali Linux Browser to Open Challenges
           </label>
           <div class="admin-grid-2" style="gap:14px;">
             <div>
@@ -870,8 +916,32 @@
     {% endif %}
   </div>
 </div>
+
+<!-- Timed User Suspension Modal -->
+<div class="modal" id="suspend-modal">
+  <div class="panel" style="max-width: 620px;">
+    <div class="section-tag" style="color: var(--red);">SUSPEND OPERATOR // <span id="sus-target-name"></span></div>
+    <form id="suspend-form" autocomplete="off">
+      <input type="hidden" id="sus-user-id" value="" />
+      <label class="form-label" for="sus-days">Suspension Duration (Days — 0 for permanent)</label>
+      <input class="cyber-input" id="sus-days" type="number" min="0" max="365" value="5" required />
+
+      <label class="form-label" for="sus-reason">Reason (Only enter the reason below)</label>
+      <textarea class="cyber-textarea" id="sus-reason" style="min-height: 90px;" placeholder="e.g. our platform is a practice space for beginners to learn tools like Kali, nmap and CyberChef step by step..." required></textarea>
+
+      <label class="form-label" style="margin-top: 12px;">Auto-Generated Notice &amp; Email Preview</label>
+      <pre id="sus-preview" style="background:#070709; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--muted); font-size:0.78rem; white-space:pre-wrap; line-height:1.5; max-height:200px; overflow-y:auto;"></pre>
+
+      <div class="form-row">
+        <button type="submit" class="btn btn-danger btn-sm" id="sus-confirm-btn">Suspend &amp; Notify</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="sus-cancel-btn">Cancel</button>
+      </div>
+      <div class="msg" id="sus-msg"></div>
+    </form>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/admin.js?v=20261202f"></script>
+<script src="/static/js/admin.js?v=20261202n"></script>
 {% endblock %}

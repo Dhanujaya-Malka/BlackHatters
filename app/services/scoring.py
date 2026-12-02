@@ -79,8 +79,44 @@ def _season_filter_start(db: Session, config: CTFConfig) -> Optional[datetime]:
     return start_at if season_num > 1 else None
 
 
+def _compute_season_score(
+    solves: list,
+    hints: list,
+    ais: list,
+    season_start: Optional[datetime],
+) -> Tuple[int, int, int]:
+    """
+    Compute (total_score, current_season_solves_count, carryover_pts).
+    When season_start is set (Season 2+), prior-season net points carry over at 10% (points * 0.1).
+    """
+    if not season_start:
+        net = sum(s.points for s in solves) - sum(h.cost for h in hints) - sum(a.cost for a in ais)
+        return net, len(solves), 0
+
+    cur_solves = [s for s in solves if s.solved_at >= season_start]
+    cur_hints = [h for h in hints if h.unlocked_at >= season_start]
+    cur_ais = [a for a in ais if a.created_at >= season_start]
+
+    prior_solves = [s for s in solves if s.solved_at < season_start]
+    prior_hints = [h for h in hints if h.unlocked_at < season_start]
+    prior_ais = [a for a in ais if a.created_at < season_start]
+
+    prior_net = (
+        sum(s.points for s in prior_solves)
+        - sum(h.cost for h in prior_hints)
+        - sum(a.cost for a in prior_ais)
+    )
+    carryover = int(max(0, prior_net) * 0.1)
+    cur_net = (
+        sum(s.points for s in cur_solves)
+        - sum(h.cost for h in cur_hints)
+        - sum(a.cost for a in cur_ais)
+    )
+    return cur_net + carryover, len(cur_solves), carryover
+
+
 def get_entity_score(db: Session, user: User, config: CTFConfig, lifetime: bool = True) -> int:
-    """Return total score for a user/team (lifetime=True for all-time profile points, False for current season)."""
+    """Return total score for a user/team (lifetime=True for all-time profile points, False for current season with 10% carryover)."""
     season_start: Optional[datetime] = None
     if not lifetime:
         season_start = _season_filter_start(db, config)
@@ -88,29 +124,17 @@ def get_entity_score(db: Session, user: User, config: CTFConfig, lifetime: bool 
     if config.user_mode == "teams":
         if not user.team_id:
             return 0
-        solves_q = db.query(Solve).filter(Solve.team_id == user.team_id)
-        hints_q = db.query(HintUnlock).filter(HintUnlock.team_id == user.team_id)
-        ai_q = db.query(AIHintLog).filter(AIHintLog.team_id == user.team_id)
-        if season_start:
-            solves_q = solves_q.filter(Solve.solved_at >= season_start)
-            hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
-            ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
-        solve_pts = sum(s.points for s in solves_q.all())
-        hint_cost = sum(h.cost for h in hints_q.all())
-        ai_cost = sum(a.cost for a in ai_q.all())
-        return solve_pts - hint_cost - ai_cost
+        solves = db.query(Solve).filter(Solve.team_id == user.team_id).all()
+        hints = db.query(HintUnlock).filter(HintUnlock.team_id == user.team_id).all()
+        ais = db.query(AIHintLog).filter(AIHintLog.team_id == user.team_id).all()
+        total, _, _ = _compute_season_score(solves, hints, ais, season_start)
+        return total
 
-    solves_q = db.query(Solve).filter(Solve.user_id == user.id)
-    hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == user.id)
-    ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == user.id)
-    if season_start:
-        solves_q = solves_q.filter(Solve.solved_at >= season_start)
-        hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
-        ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
-    solve_pts = sum(s.points for s in solves_q.all())
-    hint_cost = sum(h.cost for h in hints_q.all())
-    ai_cost = sum(a.cost for a in ai_q.all())
-    return solve_pts - hint_cost - ai_cost
+    solves = db.query(Solve).filter(Solve.user_id == user.id).all()
+    hints = db.query(HintUnlock).filter(HintUnlock.user_id == user.id).all()
+    ais = db.query(AIHintLog).filter(AIHintLog.user_id == user.id).all()
+    total, _, _ = _compute_season_score(solves, hints, ais, season_start)
+    return total
 
 
 MONTHLY_SUBMISSION_BUDGET = 3000
@@ -170,10 +194,6 @@ def get_scoreboard_data(
             solves_q = db.query(Solve).filter(Solve.team_id == team.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.team_id == team.id)
             ai_q = db.query(AIHintLog).filter(AIHintLog.team_id == team.id)
-            if season_start:
-                solves_q = solves_q.filter(Solve.solved_at >= season_start)
-                hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
-                ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
             if cutoff:
                 solves_q = solves_q.filter(Solve.solved_at <= cutoff)
                 hints_q = hints_q.filter(HintUnlock.unlocked_at <= cutoff)
@@ -187,8 +207,11 @@ def get_scoreboard_data(
             ais = ai_q.all()
             online_members = sum(1 for m in verified_members if m.id in online_user_ids)
 
-            score = sum(s.points for s in solves) - sum(h.cost for h in hints) - sum(a.cost for a in ais)
-            last_solve = max((s.solved_at for s in solves), default=None)
+            score, season_solves_count, _ = _compute_season_score(solves, hints, ais, season_start)
+            cur_solves = [s for s in solves if not season_start or s.solved_at >= season_start]
+            cur_hints = [h for h in hints if not season_start or h.unlocked_at >= season_start]
+            cur_ais = [a for a in ais if not season_start or a.created_at >= season_start]
+            last_solve = max((s.solved_at for s in cur_solves), default=None)
             rows.append({
                 "id": team.id,
                 "name": team.name,
@@ -196,8 +219,8 @@ def get_scoreboard_data(
                 "avatar_url": next((m.avatar_url for m in verified_members if m.avatar_url), None),
                 "banner_url": next((m.banner_url for m in verified_members if m.banner_url), None),
                 "score": score,
-                "solves_count": len(solves),
-                "hints_cost": sum(h.cost for h in hints) + sum(a.cost for a in ais),
+                "solves_count": season_solves_count,
+                "hints_cost": sum(h.cost for h in cur_hints) + sum(a.cost for a in cur_ais),
                 "is_online": online_members > 0,
                 "online_count": online_members,
                 "last_solve": last_solve,
@@ -214,10 +237,6 @@ def get_scoreboard_data(
             solves_q = db.query(Solve).filter(Solve.user_id == u.id)
             hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == u.id)
             ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == u.id)
-            if season_start:
-                solves_q = solves_q.filter(Solve.solved_at >= season_start)
-                hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
-                ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
             if cutoff:
                 solves_q = solves_q.filter(Solve.solved_at <= cutoff)
                 hints_q = hints_q.filter(HintUnlock.unlocked_at <= cutoff)
@@ -231,8 +250,11 @@ def get_scoreboard_data(
             ais = ai_q.all()
             is_online = u.id in online_user_ids
 
-            score = sum(s.points for s in solves) - sum(h.cost for h in hints) - sum(a.cost for a in ais)
-            last_solve = max((s.solved_at for s in solves), default=None)
+            score, season_solves_count, _ = _compute_season_score(solves, hints, ais, season_start)
+            cur_solves = [s for s in solves if not season_start or s.solved_at >= season_start]
+            cur_hints = [h for h in hints if not season_start or h.unlocked_at >= season_start]
+            cur_ais = [a for a in ais if not season_start or a.created_at >= season_start]
+            last_solve = max((s.solved_at for s in cur_solves), default=None)
             rows.append({
                 "id": u.id,
                 "name": u.username,
@@ -241,8 +263,8 @@ def get_scoreboard_data(
                 "avatar_url": u.avatar_url,
                 "banner_url": u.banner_url,
                 "score": score,
-                "solves_count": len(solves),
-                "hints_cost": sum(h.cost for h in hints) + sum(a.cost for a in ais),
+                "solves_count": season_solves_count,
+                "hints_cost": sum(h.cost for h in cur_hints) + sum(a.cost for a in cur_ais),
                 "is_online": is_online,
                 "online_count": 1 if is_online else 0,
                 "last_solve": last_solve,
@@ -288,23 +310,26 @@ def get_scoreboard_timeline(
             solves_q = db.query(Solve).filter(Solve.user_id == entry["id"])
             hints_q = db.query(HintUnlock).filter(HintUnlock.user_id == entry["id"])
             ai_q = db.query(AIHintLog).filter(AIHintLog.user_id == entry["id"])
-        if season_start:
-            solves_q = solves_q.filter(Solve.solved_at >= season_start)
-            hints_q = hints_q.filter(HintUnlock.unlocked_at >= season_start)
-            ai_q = ai_q.filter(AIHintLog.created_at >= season_start)
-
         if cutoff:
             solves_q = solves_q.filter(Solve.solved_at <= cutoff)
             hints_q = hints_q.filter(HintUnlock.unlocked_at <= cutoff)
             ai_q = ai_q.filter(AIHintLog.created_at <= cutoff)
 
-        for s in solves_q.all():
-            events.append((s.solved_at, s.points))
-        for h in hints_q.all():
-            if h.cost:
+        all_solves = solves_q.all()
+        all_hints = hints_q.all()
+        all_ais = ai_q.all()
+        _, _, carryover = _compute_season_score(all_solves, all_hints, all_ais, season_start)
+        if season_start and carryover > 0:
+            events.append((season_start, carryover))
+
+        for s in all_solves:
+            if not season_start or s.solved_at >= season_start:
+                events.append((s.solved_at, s.points))
+        for h in all_hints:
+            if h.cost and (not season_start or h.unlocked_at >= season_start):
                 events.append((h.unlocked_at, -h.cost))
-        for a in ai_q.all():
-            if a.cost:
+        for a in all_ais:
+            if a.cost and (not season_start or a.created_at >= season_start):
                 events.append((a.created_at, -a.cost))
 
         events.sort(key=lambda e: e[0])

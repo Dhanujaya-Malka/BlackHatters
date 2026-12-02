@@ -387,15 +387,96 @@
     });
   });
 
+  const susModal = document.getElementById("suspend-modal");
+  const susForm = document.getElementById("suspend-form");
+  const susCancelBtn = document.getElementById("sus-cancel-btn");
+  const susDaysInput = document.getElementById("sus-days");
+  const susReasonInput = document.getElementById("sus-reason");
+  const susPreviewEl = document.getElementById("sus-preview");
+  const susTargetNameEl = document.getElementById("sus-target-name");
+  const susMsgEl = document.getElementById("sus-msg");
+
+  function updateSuspendPreview() {
+    if (!susPreviewEl) return;
+    const uname = susTargetNameEl ? susTargetNameEl.textContent : "Operator";
+    const days = parseInt(susDaysInput?.value || "5", 10) || 0;
+    const reason = (susReasonInput?.value || "").trim() || "[Your reason will appear here]";
+    if (days > 0) {
+      const target = new Date(Date.now() + days * 86400 * 1000);
+      const fullDate = target.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      const shortDate = target.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      susPreviewEl.textContent =
+        `Hi ${uname},\n\n` +
+        `Thanks for joining BlackHatters and for the energy you brought. I have to let you know that your account is suspended for ${days} ${days === 1 ? "day" : "days"}, until ${fullDate}.\n\n` +
+        `The reason: ${reason}\n\n` +
+        `This is not a permanent ban. Your account will be restored on ${shortDate} and your points will return to the scoreboard. If you are an experienced player, we would love to have you help other members, so please talk to us about becoming a challenge author or mentor.\n\n` +
+        `If you think this is a mistake, message me and we can talk about it.\n\n` +
+        `Thanks for understanding,\nTeam BlackHatters`;
+    } else {
+      susPreviewEl.textContent = `Hi ${uname},\n\nYour BlackHatters account has been suspended.\n\nThe reason: ${reason}\n\nThanks for understanding,\nTeam BlackHatters`;
+    }
+  }
+
+  if (susDaysInput) susDaysInput.addEventListener("input", updateSuspendPreview);
+  if (susReasonInput) susReasonInput.addEventListener("input", updateSuspendPreview);
+  if (susCancelBtn && susModal) {
+    susCancelBtn.addEventListener("click", () => susModal.classList.remove("open"));
+  }
+
+  if (susForm) {
+    susForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const uid = document.getElementById("sus-user-id").value;
+      const days = Math.max(0, parseInt(susDaysInput?.value || "5", 10) || 0);
+      const reason = (susReasonInput?.value || "").trim();
+      try {
+        const res = await BH.apiFetch(`/api/admin/users/${uid}/toggle-ban`, {
+          method: "POST",
+          body: JSON.stringify({ days, reason }),
+        });
+        if (susMsgEl) {
+          susMsgEl.textContent = res.email_sent
+            ? "Account suspended and email notification sent."
+            : "Account suspended (in-app & login notice active; configure SMTP_* in .env to send emails).";
+          susMsgEl.className = "msg ok";
+        }
+        setTimeout(() => {
+          if (susModal) susModal.classList.remove("open");
+          reloadSoft();
+        }, 700);
+      } catch (err) {
+        if (susMsgEl) {
+          susMsgEl.textContent = err.message;
+          susMsgEl.className = "msg err";
+        }
+      }
+    });
+  }
+
   document.querySelectorAll("[data-ban-user]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-ban-user");
-      try {
-        await BH.apiFetch(`/api/admin/users/${id}/toggle-ban`, { method: "POST" });
-        reloadSoft();
-      } catch (err) {
-        alert(err.message);
+      const isBanned = btn.getAttribute("data-ban-state") === "1";
+      const uname = btn.getAttribute("data-ban-name") || `User #${id}`;
+      if (isBanned || !susModal) {
+        try {
+          await BH.apiFetch(`/api/admin/users/${id}/toggle-ban`, { method: "POST" });
+          reloadSoft();
+        } catch (err) {
+          alert(err.message);
+        }
+        return;
       }
+      document.getElementById("sus-user-id").value = id;
+      if (susTargetNameEl) susTargetNameEl.textContent = uname;
+      if (susDaysInput) susDaysInput.value = "5";
+      if (susReasonInput) susReasonInput.value = "";
+      if (susMsgEl) {
+        susMsgEl.textContent = "";
+        susMsgEl.className = "msg";
+      }
+      updateSuspendPreview();
+      susModal.classList.add("open");
     });
   });
 
@@ -465,6 +546,7 @@
         start_time: document.getElementById("cfg-start").value,
         end_time: document.getElementById("cfg-end").value,
         ai_hints_enabled: document.getElementById("cfg-ai-enabled").checked,
+        require_kali_for_challenges: document.getElementById("cfg-require-kali") ? document.getElementById("cfg-require-kali").checked : true,
         ai_hint_cost: Number(document.getElementById("cfg-ai-cost").value || 5),
         ai_hint_limit_per_user: Number(document.getElementById("cfg-ai-limit").value || 5),
         ctf_rules: document.getElementById("cfg-rules").value,
@@ -875,13 +957,38 @@
   document.querySelectorAll("[data-reject-sub]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const id = btn.getAttribute("data-reject-sub");
-      const feedback = prompt("Optional reason for rejection (coins will be refunded to the user):", "");
+      const feedback = prompt("Optional reason for rejection (points will be refunded to the user):", "");
       if (feedback === null) return;
       try {
         await BH.apiFetch(`/api/admin/challenge-submissions/${id}/reject`, {
           method: "POST",
           body: JSON.stringify({ feedback }),
         });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  /* 12. Suspension Appeals (Admin Only) */
+  document.querySelectorAll("[data-approve-appeal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-approve-appeal");
+      try {
+        await BH.apiFetch(`/api/admin/appeals/${id}/approve`, { method: "POST" });
+        reloadSoft();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-dismiss-appeal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.getAttribute("data-dismiss-appeal");
+      try {
+        await BH.apiFetch(`/api/admin/appeals/${id}/dismiss`, { method: "POST" });
         reloadSoft();
       } catch (err) {
         alert(err.message);

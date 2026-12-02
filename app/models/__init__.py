@@ -1,4 +1,4 @@
-from app.models.user import LoginLog, ThreatEvent, User, UserSession, Team, utcnow
+from app.models.user import LoginLog, SuspensionAppeal, ThreatEvent, User, UserSession, Team, utcnow
 from app.models.challenge import (
     Challenge,
     ChallengeFile,
@@ -17,6 +17,7 @@ __all__ = [
     "LoginLog",
     "UserSession",
     "ThreatEvent",
+    "SuspensionAppeal",
     "utcnow",
     "Challenge",
     "ChallengeFile",

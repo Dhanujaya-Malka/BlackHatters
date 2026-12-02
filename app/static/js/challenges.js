@@ -122,6 +122,11 @@
 
   /* Open Challenge Modal */
   async function openChallenge(chalId) {
+    const cardEl = document.querySelector(`.chal[data-id="${chalId}"]`);
+    if (cardEl && cardEl.classList.contains("locked-kali")) {
+      alert("Challenges are locked. Please log in from a Kali Linux browser to open challenges.");
+      return;
+    }
     activeChallengeId = chalId;
     const msgEl = document.getElementById("m-msg");
     const flagInput = document.getElementById("m-flag");

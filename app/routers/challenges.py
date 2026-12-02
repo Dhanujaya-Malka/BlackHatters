@@ -31,6 +31,7 @@ from app.services.flag_checker import process_flag_submission, validate_regex_pa
 from app.services.rate_limit import get_client_ip, get_user_or_ip_key, limiter
 from app.services.scoring import get_entity_score, get_monthly_submission_budget
 from app.services.security import attach_csrf_cookie, enforce_csrf, get_or_create_csrf_token
+from app.services.threat_detector import is_kali_browser
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -60,6 +61,22 @@ def _get_unlocked_hint_ids(db: Session, user: User, config: CTFConfig) -> set[in
             return set()
         return {u.hint_id for u in db.query(HintUnlock.hint_id).filter(HintUnlock.team_id == user.team_id).all()}
     return {u.hint_id for u in db.query(HintUnlock.hint_id).filter(HintUnlock.user_id == user.id).all()}
+
+
+def _has_kali_challenge_access(request: Request, user: User, config: CTFConfig) -> bool:
+    if not getattr(config, "require_kali_for_challenges", True):
+        return True
+    if user.role == "admin":
+        return True
+    return is_kali_browser(request.headers.get("user-agent"))
+
+
+def _require_kali_for_challenges(request: Request, user: User, config: CTFConfig) -> None:
+    if not _has_kali_challenge_access(request, user, config):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Challenges are locked. Please log in from a Kali Linux browser to open challenges.",
+        )
 
 
 @router.get("/challenges", response_class=HTMLResponse)
@@ -116,6 +133,7 @@ def challenges_page(
             "solved_count": len(solved_ids),
             "total_count": len(all_challenges),
             "ordered_groups": ordered_groups,
+            "kali_unlocked": _has_kali_challenge_access(request, user, config),
             "csrf_token": csrf_token,
         },
     )
@@ -125,11 +143,13 @@ def challenges_page(
 
 @router.get("/api/challenges/{challenge_id}")
 def get_challenge_detail(
+    request: Request,
     challenge_id: int,
     user: User = Depends(require_user_api),
     db: Session = Depends(get_db),
     config: CTFConfig = Depends(get_ctf_config),
 ):
+    _require_kali_for_challenges(request, user, config)
     ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
@@ -221,6 +241,7 @@ async def submit_flag(
     config: CTFConfig = Depends(get_ctf_config),
     _: None = Depends(enforce_csrf),
 ):
+    _require_kali_for_challenges(request, user, config)
     ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
@@ -255,12 +276,14 @@ async def submit_flag(
 
 @router.post("/api/hints/{hint_id}/unlock")
 async def unlock_hint(
+    request: Request,
     hint_id: int,
     user: User = Depends(require_user_api),
     db: Session = Depends(get_db),
     config: CTFConfig = Depends(get_ctf_config),
     _: None = Depends(enforce_csrf),
 ):
+    _require_kali_for_challenges(request, user, config)
     hint = db.query(Hint).filter(Hint.id == hint_id).first()
     if not hint:
         raise HTTPException(status_code=404, detail="Hint not found.")
@@ -334,10 +357,13 @@ async def unlock_hint(
 
 @router.get("/api/files/{file_id}/download")
 def download_challenge_file(
+    request: Request,
     file_id: int,
     user: User = Depends(require_user_api),
     db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
 ):
+    _require_kali_for_challenges(request, user, config)
     cf = db.query(ChallengeFile).filter(ChallengeFile.id == file_id).first()
     if not cf:
         raise HTTPException(status_code=404, detail="File not found.")
@@ -367,6 +393,7 @@ async def api_ai_hint(
     config: CTFConfig = Depends(get_ctf_config),
     _: None = Depends(enforce_csrf),
 ):
+    _require_kali_for_challenges(request, user, config)
     ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=404, detail="Challenge not found.")

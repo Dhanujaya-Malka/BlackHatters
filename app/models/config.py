@@ -28,6 +28,9 @@ class CTFConfig(Base):
     season_started_at = Column(DateTime, default=utcnow, nullable=True)
     season_duration_days = Column(Integer, default=45, nullable=False)
 
+    # Restrict challenges to Kali/desktop Linux browsers only
+    require_kali_for_challenges = Column(Boolean, default=True, nullable=False)
+
 
 class AIHintLog(Base):
     """Tracks AI hint requests, costs, and model responses per user and challenge."""

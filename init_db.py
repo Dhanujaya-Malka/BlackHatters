@@ -28,6 +28,10 @@ def init_db():
                 conn.execute(text("ALTER TABLE ctf_config ADD COLUMN season_duration_days INTEGER NOT NULL DEFAULT 45"))
                 conn.execute(text("UPDATE ctf_config SET season_started_at = :now WHERE season_started_at IS NULL"), {"now": utcnow()})
             print("[+] Migrated ctf_config: added 45-day scoreboard season columns.")
+        if "require_kali_for_challenges" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT 1"))
+            print("[+] Migrated ctf_config: added require_kali_for_challenges column.")
     if "users" in insp.get_table_names():
         ucols = {c["name"] for c in insp.get_columns("users")}
         if "is_verified" not in ucols:
@@ -42,6 +46,12 @@ def init_db():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN banner_url VARCHAR(255)"))
             print("[+] Migrated users: added banner_url column.")
+        if "suspended_until" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN suspended_until TIMESTAMP"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN suspension_reason TEXT"))
+                conn.execute(text("ALTER TABLE users ADD COLUMN suspension_days INTEGER"))
+            print("[+] Migrated users: added temporary suspension columns.")
     if "challenges" in insp.get_table_names():
         ccols = {c["name"] for c in insp.get_columns("challenges")}
         if "expires_at" not in ccols:

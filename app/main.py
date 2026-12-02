@@ -34,6 +34,11 @@ if "users" in _insp.get_table_names():
         if _col not in _ucols:
             with engine.begin() as _conn:
                 _conn.execute(_sa_text(f"ALTER TABLE users ADD COLUMN {_col} VARCHAR(255)"))
+    if "suspended_until" not in _ucols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspended_until TIMESTAMP"))
+            _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspension_reason TEXT"))
+            _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspension_days INTEGER"))
 if "challenges" in _insp.get_table_names():
     _ccols = {c["name"] for c in _insp.get_columns("challenges")}
     if "expires_at" not in _ccols:
@@ -49,6 +54,9 @@ if "ctf_config" in _insp.get_table_names():
             _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN season_started_at TIMESTAMP"))
             _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN season_duration_days INTEGER NOT NULL DEFAULT 45"))
             _conn.execute(_sa_text("UPDATE ctf_config SET season_started_at = :now WHERE season_started_at IS NULL"), {"now": _utcnow()})
+    if "require_kali_for_challenges" not in _cfg_cols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT 1"))
 
 app = FastAPI(
     title=settings.APP_NAME,

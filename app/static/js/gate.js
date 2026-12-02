@@ -14,6 +14,10 @@
   const teamWrap = document.getElementById("team-wrap");
   const submitBtn = document.getElementById("gate-submit");
   const msgEl = document.getElementById("gate-msg");
+  const appealBox = document.getElementById("appeal-box");
+  const appealMsgInput = document.getElementById("g-appeal-msg");
+  const appealBtn = document.getElementById("g-appeal-btn");
+  const appealStatusEl = document.getElementById("g-appeal-status");
 
   let mode = "login";
 
@@ -90,10 +94,56 @@
         else window.location.href = dest;
       }, 300);
     } catch (err) {
-      msgEl.textContent = err.message || "Authentication failed.";
+      const errText = err.message || "Authentication failed.";
+      msgEl.textContent = errText;
       msgEl.className = "msg err";
+      if (appealBox) {
+        const isSuspended = mode === "login" && /suspend/i.test(errText);
+        appealBox.classList.toggle("hidden", !isSuspended);
+      }
     } finally {
       submitBtn.disabled = false;
     }
   });
+
+  if (appealBtn) {
+    appealBtn.addEventListener("click", async () => {
+      const username = (document.getElementById("g-username")?.value || "").trim();
+      const password = document.getElementById("g-password")?.value || "";
+      const message = (appealMsgInput?.value || "").trim();
+      if (!username || !password) {
+        if (appealStatusEl) {
+          appealStatusEl.textContent = "Enter your callsign/email and password above first.";
+          appealStatusEl.className = "msg err";
+        }
+        return;
+      }
+      if (message.length < 5) {
+        if (appealStatusEl) {
+          appealStatusEl.textContent = "Please write at least 5 characters.";
+          appealStatusEl.className = "msg err";
+        }
+        return;
+      }
+      appealBtn.disabled = true;
+      try {
+        const res = await BH.apiFetch("/api/auth/suspension-appeal", {
+          method: "POST",
+          body: JSON.stringify({ username, password, message }),
+        });
+        if (appealStatusEl) {
+          appealStatusEl.textContent = res.message || "Your appeal has been sent to Team BlackHatters admins.";
+          appealStatusEl.className = "msg ok";
+        }
+        if (appealMsgInput) appealMsgInput.value = "";
+      } catch (err) {
+        if (appealStatusEl) {
+          appealStatusEl.textContent = err.message || "Failed to send appeal.";
+          appealStatusEl.className = "msg err";
+        }
+      } finally {
+        appealBtn.disabled = false;
+      }
+    });
+  }
 })(window.BH);

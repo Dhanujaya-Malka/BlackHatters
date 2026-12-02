@@ -4269,3 +4269,97 @@ body.has-sidebar .nav-operator-chip {
   text-decoration: line-through;
   text-decoration-color: #4a4a55;
 }
+
+/* ============================================================
+   SCOREBOARD 45-DAY SEASON COUNTDOWN BANNER (.sb-season)
+   ============================================================ */
+.sb-season {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  border: 1px solid rgba(47, 229, 138, 0.28);
+  border-radius: 16px;
+  padding: 18px 22px;
+  margin-bottom: 24px;
+  background: radial-gradient(circle at 0% 50%, rgba(47, 229, 138, 0.1), transparent 55%), #000;
+}
+
+.sb-season-info h3 {
+  margin: 6px 0 4px;
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+}
+
+.sb-season-info p {
+  margin: 0;
+  color: #8b8b97;
+  font-size: 0.86rem;
+}
+
+.sb-season-info p strong {
+  color: #2fe58a;
+}
+
+.sb-season-cd {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sb-season-cd div {
+  min-width: 72px;
+  border: 1px solid #222228;
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+  background: #070709;
+}
+
+.sb-season-cd b {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 1.55rem;
+  line-height: 1.1;
+  color: #2fe58a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-season-cd span {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #8b8b97;
+}
+
+.chal.locked-kali {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+.chal.locked-kali::before {
+  content: "KALI ONLY";
+  position: absolute;
+  top: 96px;
+  right: 22px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 1px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(255, 77, 94, 0.14);
+  border: 1px solid rgba(255, 77, 94, 0.5);
+  color: #ff4d5e;
+  z-index: 2;
+}
+
+#gate-msg.msg.err {
+  white-space: pre-line;
+  text-align: left;
+  line-height: 1.55;
+  max-height: 260px;
+  overflow-y: auto;
+}

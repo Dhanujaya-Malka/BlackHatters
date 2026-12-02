@@ -17,8 +17,22 @@
       <div class="stat-chip">MODE: <strong>{{ config.user_mode | upper }}</strong></div>
       <div class="stat-chip">CHALLENGERS: <strong id="stat-challengers">{{ payload.challengers_total }}</strong></div>
       <div class="stat-chip">ONLINE: <strong id="stat-online" style="color: var(--green);">{{ payload.online_total }}</strong></div>
-      <div class="stat-chip">SEASON #<strong id="season-num">{{ payload.season_number }}</strong> RESETS IN: <strong id="season-countdown" style="color: var(--green);">--</strong></div>
       <div class="stat-chip" id="live-status" style="color: var(--green);">LIVE STREAM // CONNECTING</div>
+    </div>
+  </div>
+
+  <!-- Prominent 45-Day Season Countdown Banner -->
+  <div class="sb-season" id="sb-season">
+    <div class="sb-season-info">
+      <div class="ev-badge"><i></i>SEASON #<span id="season-num">{{ payload.season_number }}</span> ACTIVE</div>
+      <h3>Season Reset Countdown</h3>
+      <p>Scoreboard resets every 45 days with <strong>10% points carryover</strong>. Your Profile lifetime points never reset.</p>
+    </div>
+    <div class="sb-season-cd" id="season-countdown" aria-label="Season countdown">
+      <div><b id="sc-days">--</b><span>Days</span></div>
+      <div><b id="sc-hours">--</b><span>Hours</span></div>
+      <div><b id="sc-min">--</b><span>Min</span></div>
+      <div><b id="sc-sec">--</b><span>Sec</span></div>
     </div>
   </div>
 
@@ -64,5 +78,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/scoreboard.js?v=20261202g"></script>
+<script src="/static/js/scoreboard.js?v=20261202j"></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -35,6 +35,9 @@ class User(Base):
     role = Column(String(20), default="user", nullable=False)  # "user" or "admin"
     is_verified = Column(Boolean, default=False, nullable=False)
     is_banned = Column(Boolean, default=False, nullable=False)
+    suspended_until = Column(DateTime, nullable=True)
+    suspension_reason = Column(Text, nullable=True)
+    suspension_days = Column(Integer, nullable=True)
     avatar_url = Column(String(255), nullable=True)
     banner_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
@@ -94,5 +97,22 @@ class ThreatEvent(Base):
     user_agent = Column(String(255), nullable=True)
     is_resolved = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=utcnow, index=True, nullable=False)
+
+    user = relationship("User")
+
+
+class SuspensionAppeal(Base):
+    """Appeals / unban requests submitted by suspended operators (visible to Admins only)."""
+    __tablename__ = "suspension_appeals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    username = Column(String(50), nullable=False)
+    email = Column(String(120), nullable=False)
+    message = Column(Text, nullable=False)
+    status = Column(String(20), default="pending", nullable=False, index=True)  # pending | approved | dismissed
+    admin_note = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+    reviewed_at = Column(DateTime, nullable=True)
 
     user = relationship("User")

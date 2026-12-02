@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -25,6 +25,7 @@ from app.models import (
     NotificationRead,
     Solve,
     Submission,
+    SuspensionAppeal,
     Team,
     ThreatEvent,
     UpcomingEvent,
@@ -32,6 +33,7 @@ from app.models import (
     UserSession,
     utcnow,
 )
+from app.services.email_service import format_suspension_message, send_suspension_email
 from app.services.events_service import (
     delete_event_poster,
     ensure_default_events,
@@ -96,6 +98,7 @@ class ConfigUpdatePayload(BaseModel):
     ai_hint_cost: Optional[int] = Field(default=None, ge=0, le=1000)
     ai_hint_limit_per_user: Optional[int] = Field(default=None, ge=1, le=100)
     ctf_rules: Optional[str] = Field(default=None, max_length=8000)
+    require_kali_for_challenges: Optional[bool] = None
 
 
 class BroadcastPayload(BaseModel):
@@ -151,6 +154,12 @@ def admin_dashboard_page(
             last_login_map[lg.user_id] = lg
 
     pending_users = [u for u in users if not u.is_verified]
+    pending_appeals = (
+        db.query(SuspensionAppeal)
+        .filter(SuspensionAppeal.status == "pending")
+        .order_by(SuspensionAppeal.created_at.desc())
+        .all()
+    )
     upcoming_events = ensure_default_events(db)
     raw_chal_subs = (
         db.query(ChallengeSubmission)
@@ -200,6 +209,7 @@ def admin_dashboard_page(
             "challenges": challenges,
             "users": users,
             "pending_users": pending_users,
+            "pending_appeals": pending_appeals,
             "teams": teams,
             "submissions": submissions,
             "live_board": live_board,
@@ -358,6 +368,23 @@ async def api_admin_delete_challenge(
     return {"ok": True}
 
 
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/api/admin/challenges/{challenge_id}/files")
 async def api_admin_upload_file(
     challenge_id: int,
@@ -395,6 +422,23 @@ async def api_admin_delete_file(
         raise HTTPException(status_code=404, detail="File not found.")
     delete_stored_file(cf.filename)
     db.delete(cf)
+    db.commit()
+    return {"ok": True}
+
+
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
     db.commit()
     return {"ok": True}
 
@@ -438,9 +482,32 @@ async def api_admin_delete_hint(
     return {"ok": True}
 
 
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+class SuspendPayload(BaseModel):
+    days: int = Field(default=5, ge=0, le=365)
+    reason: str = Field(default="", max_length=2000)
+
+
 @router.post("/api/admin/users/{user_id}/toggle-ban")
 async def api_admin_toggle_ban_user(
     user_id: int,
+    payload: Optional[SuspendPayload] = Body(default=None),
     admin: User = Depends(require_admin_api),
     db: Session = Depends(get_db),
     _: None = Depends(enforce_csrf),
@@ -450,9 +517,39 @@ async def api_admin_toggle_ban_user(
     u = db.query(User).filter(User.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
+
     u.is_banned = not u.is_banned
+    email_sent = False
+    if u.is_banned:
+        days = payload.days if payload is not None else 5
+        reason = (payload.reason if payload is not None else "").strip() or "Violation of platform fair-play rules."
+        u.suspension_days = days if days > 0 else None
+        u.suspended_until = (utcnow() + timedelta(days=days)) if days > 0 else None
+        u.suspension_reason = reason
+        db.query(UserSession).filter(UserSession.user_id == u.id).update({"is_active": False})
+
+        notice = format_suspension_message(u.username, u.suspension_days, u.suspended_until, reason)
+        create_event(
+            db,
+            kind="alert",
+            severity="red",
+            title="Account Suspended",
+            message=notice,
+            target_user_id=u.id,
+        )
+        email_sent = send_suspension_email(u.email, u.username, notice)
+    else:
+        u.suspended_until = None
+        u.suspension_reason = None
+        u.suspension_days = None
+
     db.commit()
-    return {"ok": True, "is_banned": u.is_banned}
+    return {
+        "ok": True,
+        "is_banned": u.is_banned,
+        "email_sent": email_sent,
+        "suspended_until": u.suspended_until.isoformat() + "Z" if u.suspended_until else None,
+    }
 
 
 @router.get("/api/admin/users")
@@ -533,6 +630,23 @@ async def api_admin_delete_user(
     return {"ok": True}
 
 
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/api/admin/users/{user_id}/toggle-role")
 async def api_admin_toggle_role(
     user_id: int,
@@ -562,6 +676,23 @@ async def api_admin_reset_password(
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
     u.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"ok": True}
+
+
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
     db.commit()
     return {"ok": True}
 
@@ -612,6 +743,8 @@ async def api_admin_update_config(
         config.end_time = _parse_iso_dt(payload.end_time)
     if payload.ai_hints_enabled is not None:
         config.ai_hints_enabled = payload.ai_hints_enabled
+    if payload.require_kali_for_challenges is not None:
+        config.require_kali_for_challenges = payload.require_kali_for_challenges
     if payload.ai_hint_cost is not None:
         config.ai_hint_cost = payload.ai_hint_cost
     if payload.ai_hint_limit_per_user is not None:
@@ -684,6 +817,23 @@ async def api_admin_delete_notification(
     if not item:
         raise HTTPException(status_code=404, detail="Notification not found.")
     db.delete(item)
+    db.commit()
+    return {"ok": True}
+
+
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
     db.commit()
     return {"ok": True}
 
@@ -940,6 +1090,23 @@ async def api_admin_delete_event(
     return {"ok": True}
 
 
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
 class ReviewRejectPayload(BaseModel):
     feedback: str = Field(default="", max_length=1000)
 
@@ -1075,5 +1242,51 @@ async def api_admin_reject_submission(
         message=f"'{sub.title}' was not approved: {sub.admin_feedback} ({sub.points} points refunded to your monthly budget.)",
         target_user_id=sub.user_id,
     )
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/appeals/{appeal_id}/approve")
+async def api_admin_approve_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    user = db.query(User).filter(User.id == appeal.user_id).first()
+    if user:
+        user.is_banned = False
+        user.suspended_until = None
+        user.suspension_reason = None
+        user.suspension_days = None
+        create_event(
+            db,
+            kind="notification",
+            severity="green",
+            title="Suspension Lifted",
+            message="Your suspension appeal was approved by Team BlackHatters. Your account and points have been restored.",
+            target_user_id=user.id,
+        )
+    appeal.status = "approved"
+    appeal.reviewed_at = utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/api/admin/appeals/{appeal_id}/dismiss")
+async def api_admin_dismiss_appeal(
+    appeal_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    appeal = db.query(SuspensionAppeal).filter(SuspensionAppeal.id == appeal_id).first()
+    if not appeal:
+        raise HTTPException(status_code=404, detail="Appeal not found.")
+    appeal.status = "dismissed"
+    appeal.reviewed_at = utcnow()
     db.commit()
     return {"ok": True}

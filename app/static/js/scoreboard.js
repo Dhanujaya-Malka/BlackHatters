@@ -31,19 +31,22 @@
   let latestData = JSON.parse(seedEl.textContent || "{}");
   let isFirstRender = true;
   const seasonNumEl = document.getElementById("season-num");
-  const seasonCdEl = document.getElementById("season-countdown");
+  const scDaysEl = document.getElementById("sc-days");
+  const scHoursEl = document.getElementById("sc-hours");
+  const scMinEl = document.getElementById("sc-min");
+  const scSecEl = document.getElementById("sc-sec");
 
   function tickSeasonCountdown() {
-    if (!seasonCdEl || !latestData.season_ends_at) return;
+    if (!scDaysEl || !latestData.season_ends_at) return;
     if (seasonNumEl && latestData.season_number) {
       seasonNumEl.textContent = String(latestData.season_number);
     }
     const diffSec = Math.max(0, Math.floor((new Date(latestData.season_ends_at).getTime() - Date.now()) / 1000));
-    const d = Math.floor(diffSec / 86400);
-    const h = Math.floor((diffSec % 86400) / 3600);
-    const m = Math.floor((diffSec % 3600) / 60);
-    const s = diffSec % 60;
-    seasonCdEl.textContent = d > 0 ? `${d}d ${h}h ${m}m` : `${h}h ${m}m ${String(s).padStart(2, "0")}s`;
+    const pad = (n) => String(n).padStart(2, "0");
+    scDaysEl.textContent = pad(Math.floor(diffSec / 86400));
+    scHoursEl.textContent = pad(Math.floor((diffSec % 86400) / 3600));
+    scMinEl.textContent = pad(Math.floor((diffSec % 3600) / 60));
+    scSecEl.textContent = pad(diffSec % 60);
   }
   tickSeasonCountdown();
   setInterval(tickSeasonCountdown, 1000);

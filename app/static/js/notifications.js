@@ -114,20 +114,43 @@
     return "login";
   }
 
+  function formatAlertTime(iso) {
+    if (!iso) return "Live";
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return "Live";
+    const diffSec = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 1000));
+    let rel = "";
+    if (diffSec < 60) rel = "Just now";
+    else if (diffSec < 3600) rel = `${Math.floor(diffSec / 60)} min ago`;
+    else if (diffSec < 86400) rel = `${Math.floor(diffSec / 3600)} hr ago`;
+    else rel = `${Math.floor(diffSec / 86400)}d ago`;
+    const localStr = dt.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `${rel} · ${localStr}`;
+  }
+
   let backendAlerts = [];
   const seedEl = document.getElementById("alerts-seed");
   if (seedEl) {
     try {
       const raw = JSON.parse(seedEl.textContent || "[]");
-      backendAlerts = raw.map((it) => ({
-        c: classifyAlert(it.title, it.message),
-        s: it.severity === "red" ? "crit" : it.severity === "green" ? "ok" : "info",
-        t: it.title,
-        d: it.message,
-        m: `${it.created_at ? it.created_at.replace("T", " ").slice(0, 19) + " UTC" : "Live"}`,
-        a: "Review",
-        r: it.is_read ? 1 : 0,
-      }));
+      backendAlerts = raw
+        .map((it) => ({
+          id: it.id,
+          ts: Date.parse(it.created_at || "") || 0,
+          c: classifyAlert(it.title, it.message),
+          s: it.severity === "red" ? "crit" : it.severity === "green" ? "ok" : "info",
+          t: it.title,
+          d: it.message,
+          m: formatAlertTime(it.created_at),
+          a: "Review",
+          r: it.is_read ? 1 : 0,
+        }))
+        .sort((a, b) => b.ts - a.ts);
     } catch {
       backendAlerts = [];
     }
@@ -217,7 +240,7 @@
     },
   ];
 
-  const alertsData = backendAlerts.length > 0 ? [...backendAlerts, ...sampleAlerts] : sampleAlerts;
+  const alertsData = backendAlerts.length > 0 ? backendAlerts : sampleAlerts;
   let activeCat = "all";
 
   function unreadCount(catKey) {

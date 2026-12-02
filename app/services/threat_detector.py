@@ -55,6 +55,21 @@ def detect_bot_or_ai_ua(user_agent: Optional[str]) -> Optional[str]:
     return None
 
 
+def is_kali_browser(user_agent: Optional[str]) -> bool:
+    """Return True if User-Agent indicates a Kali / desktop Linux browser."""
+    ua = (user_agent or "").strip().lower()
+    if not ua:
+        return False
+    if "kali" in ua:
+        return True
+    if "linux" in ua and not any(
+        non_desktop in ua
+        for non_desktop in ("windows", "macintosh", "mac os", "android", "iphone", "ipad", "cros")
+    ):
+        return True
+    return False
+
+
 def record_threat(
     db: Session,
     threat_type: str,
@@ -165,6 +180,13 @@ def register_session_on_login(
                 dedup_minutes=2,
             )
             break
+
+    # Single active session lock: sign out any previous sessions on other browsers/devices
+    db.query(UserSession).filter(
+        UserSession.user_id == user.id,
+        UserSession.is_active.is_(True),
+        UserSession.jti != jti,
+    ).update({"is_active": False})
 
     db.add(
         UserSession(

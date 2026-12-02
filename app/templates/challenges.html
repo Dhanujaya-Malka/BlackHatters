@@ -34,6 +34,18 @@
     </div>
   {% endif %}
 
+  {% if not kali_unlocked %}
+    <div class="panel" style="margin-bottom: 24px; border-color: rgba(255, 77, 94, 0.55); background: rgba(255, 77, 94, 0.06);">
+      <div style="font-family: var(--font-mono); font-size: 0.84rem; color: #ff4d5e; font-weight: 600; margin-bottom: 4px;">
+        CHALLENGES LOCKED // KALI LINUX BROWSER REQUIRED
+      </div>
+      <div style="color: var(--muted); font-size: 0.9rem; line-height: 1.5;">
+        You can browse Scoreboard, Alerts, Threats, Profile, and Submit Challenge from this device.
+        Log in from a <strong>Kali Linux</strong> browser to unlock and solve challenges (signing in on Kali will automatically log out this session).
+      </div>
+    </div>
+  {% endif %}
+
   <!-- Category Filters -->
   <div class="filter-bar">
     <button type="button" class="filter-pill active" data-filter="ALL">ALL</button>
@@ -52,7 +64,7 @@
         <div class="chal-grid">
           {% for ch in items %}
             <div
-              class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %}"
+              class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
               data-id="{{ ch.id }}"
               data-exp="{{ ch.expires_at_iso or '' }}"
               data-created="{{ ch.created_at_iso or '' }}"
@@ -141,5 +153,5 @@
 
 {% block scripts %}
 <script src="/static/js/ascii-portrait.js"></script>
-<script src="/static/js/challenges.js?v=20261202f"></script>
+<script src="/static/js/challenges.js?v=20261202k"></script>
 {% endblock %}

@@ -16,7 +16,8 @@ from app.dependencies import (
     require_user_api,
     require_user_page,
 )
-from app.models import CTFConfig, LoginLog, Solve, Team, User
+from app.models import CTFConfig, LoginLog, Solve, SuspensionAppeal, Team, User, utcnow
+from app.services.email_service import format_suspension_message
 from app.services.events_service import delete_user_media, save_user_media
 from app.services.notifications_service import create_event
 from app.services.rate_limit import get_client_ip, limiter
@@ -155,11 +156,27 @@ async def api_login(
             detail="Invalid callsign or password.",
         )
 
+    if user.is_banned and user.suspended_until and utcnow() >= user.suspended_until:
+        user.is_banned = False
+        user.suspended_until = None
+        user.suspension_reason = None
+        user.suspension_days = None
+        db.commit()
+
     if user.is_banned:
         _record_login_log(db, request, identifier, False, user.id)
+        if user.suspended_until or user.suspension_reason:
+            detail_msg = format_suspension_message(
+                user.username,
+                user.suspension_days,
+                user.suspended_until,
+                user.suspension_reason or "Violation of platform fair-play rules.",
+            )
+        else:
+            detail_msg = "This account has been suspended."
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account has been suspended.",
+            detail=detail_msg,
         )
 
     if not user.is_verified:
@@ -443,3 +460,64 @@ async def api_delete_profile_media(
 
     db.commit()
     return {"ok": True, "kind": kind}
+
+
+class SuspensionAppealPayload(BaseModel):
+    username: str = Field(..., min_length=1, max_length=120)
+    password: str = Field(..., min_length=1, max_length=72)
+    message: str = Field(..., min_length=5, max_length=2000)
+
+
+@router.post("/api/auth/suspension-appeal")
+@limiter.limit(settings.RATELIMIT_LOGIN)
+async def api_submit_suspension_appeal(
+    request: Request,
+    payload: SuspensionAppealPayload,
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    identifier = payload.username.strip()
+    user = (
+        db.query(User)
+        .filter((User.username == identifier) | (User.email == identifier.lower()))
+        .first()
+    )
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials.")
+    if not user.is_banned:
+        raise HTTPException(status_code=400, detail="This account is not suspended.")
+
+    existing = (
+        db.query(SuspensionAppeal)
+        .filter(SuspensionAppeal.user_id == user.id, SuspensionAppeal.status == "pending")
+        .first()
+    )
+    if existing:
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a pending appeal awaiting admin review.",
+        )
+
+    appeal = SuspensionAppeal(
+        user_id=user.id,
+        username=user.username,
+        email=user.email,
+        message=payload.message.strip(),
+        status="pending",
+    )
+    db.add(appeal)
+
+    # Notify Admins ONLY
+    admins = db.query(User).filter(User.role == "admin", User.is_banned.is_(False)).all()
+    for adm in admins:
+        create_event(
+            db,
+            kind="alert",
+            severity="red",
+            title=f"SUSPENSION APPEAL // {user.username}",
+            message=f"{user.username} ({user.email}) submitted an appeal: {appeal.message[:300]}",
+            target_user_id=adm.id,
+        )
+
+    db.commit()
+    return {"ok": True, "message": "Your appeal has been sent to Team BlackHatters admins."}

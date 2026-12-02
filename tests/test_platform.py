@@ -49,6 +49,7 @@ def db_session_factory(tmp_path, monkeypatch):
             ai_hints_enabled=True,
             ai_hint_cost=5,
             ai_hint_limit_per_user=2,
+            require_kali_for_challenges=False,
         )
     )
     db.add(
