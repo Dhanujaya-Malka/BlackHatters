@@ -4356,6 +4356,10 @@ body.has-sidebar .nav-operator-chip {
   z-index: 2;
 }
 
+.chal.done.locked-kali::before {
+  right: 92px;
+}
+
 #gate-msg.msg.err {
   white-space: pre-line;
   text-align: left;
