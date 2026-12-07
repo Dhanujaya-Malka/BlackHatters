@@ -46,13 +46,43 @@
     </div>
   {% endif %}
 
-  <!-- Category Filters -->
-  <div class="filter-bar">
+  <!-- Primary Section Tabs -->
+  <div class="filter-bar" id="main-filter-bar" style="margin-bottom: 10px;">
+    <button type="button" class="filter-pill active" data-main-filter="ALL">ALL</button>
+    <button type="button" class="filter-pill" data-main-filter="__SOLVED__">SOLVED ({{ solved_challenges | length }})</button>
+    <button type="button" class="filter-pill" data-main-filter="__EXPIRED__">EXPIRED ({{ expired_challenges | length }})</button>
+  </div>
+
+  <!-- Category Filters (visible when ALL is active) -->
+  <div class="filter-bar" id="cat-filter-bar">
     <button type="button" class="filter-pill active" data-filter="ALL">ALL</button>
     {% for cat, items in ordered_groups %}
       <button type="button" class="filter-pill" data-filter="{{ cat }}">{{ cat | upper }} ({{ items | length }})</button>
     {% endfor %}
   </div>
+
+  {% macro render_chal_card(ch) %}
+    <div
+      class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
+      data-id="{{ ch.id }}"
+      data-exp="{{ ch.expires_at_iso or '' }}"
+      data-created="{{ ch.created_at_iso or '' }}"
+      data-ext="{{ '1' if ch.is_extended else '0' }}"
+    >
+      {% if ch.expires_at_iso %}
+        <div class="ex" data-ex-strip></div>
+      {% endif %}
+      <div class="chal-bd">
+        <div class="cat">{{ ch.category | upper }}</div>
+        <h3>{{ ch.title }}</h3>
+        <p>{{ ch.summary }}</p>
+        <div class="chal-footer">
+          <span class="pt">{{ ch.points }} PTS</span>
+          <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+        </div>
+      </div>
+    </div>
+  {% endmacro %}
 
   {% if ordered_groups %}
     {% for cat, items in ordered_groups %}
@@ -62,35 +92,43 @@
           <span style="color: var(--dim); font-size: 0.78rem;">[{{ items | length }}]</span>
         </div>
         <div class="chal-grid">
-          {% for ch in items %}
-            <div
-              class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
-              data-id="{{ ch.id }}"
-              data-exp="{{ ch.expires_at_iso or '' }}"
-              data-created="{{ ch.created_at_iso or '' }}"
-            >
-              {% if ch.expires_at_iso %}
-                <div class="ex" data-ex-strip></div>
-              {% endif %}
-              <div class="chal-bd">
-                <div class="cat">{{ ch.category | upper }}</div>
-                <h3>{{ ch.title }}</h3>
-                <p>{{ ch.summary }}</p>
-                <div class="chal-footer">
-                  <span class="pt">{{ ch.points }} PTS</span>
-                  <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
-                </div>
-              </div>
-            </div>
-          {% endfor %}
+          {% for ch in items %}{{ render_chal_card(ch) }}{% endfor %}
         </div>
       </div>
     {% endfor %}
   {% else %}
-    <div class="panel">
-      <p style="color: var(--muted);">No challenges are currently active. Check back when administrators deploy targets.</p>
+    <div class="panel category-block" data-cat="__EMPTY_ACTIVE__">
+      <p style="color: var(--muted);">No active unsolved challenges right now. Check the Solved or Expired tabs.</p>
     </div>
   {% endif %}
+
+  <div class="category-block hidden" data-cat="__SOLVED__">
+    <div class="category-heading">
+      <span>Solved Challenges</span>
+      <span style="color: var(--dim); font-size: 0.78rem;">[{{ solved_challenges | length }}]</span>
+    </div>
+    {% if solved_challenges %}
+      <div class="chal-grid">
+        {% for ch in solved_challenges %}{{ render_chal_card(ch) }}{% endfor %}
+      </div>
+    {% else %}
+      <div class="panel"><p style="color: var(--muted);">No solved challenges yet.</p></div>
+    {% endif %}
+  </div>
+
+  <div class="category-block hidden" data-cat="__EXPIRED__">
+    <div class="category-heading">
+      <span>Expired Challenges</span>
+      <span style="color: var(--dim); font-size: 0.78rem;">[{{ expired_challenges | length }}]</span>
+    </div>
+    {% if expired_challenges %}
+      <div class="chal-grid">
+        {% for ch in expired_challenges %}{{ render_chal_card(ch) }}{% endfor %}
+      </div>
+    {% else %}
+      <div class="panel"><p style="color: var(--muted);">No expired challenges.</p></div>
+    {% endif %}
+  </div>
 </div>
 
 <!-- Challenge Detail Modal -->
@@ -153,5 +191,5 @@
 
 {% block scripts %}
 <script src="/static/js/ascii-portrait.js"></script>
-<script src="/static/js/challenges.js?v=20261202k"></script>
+<script src="/static/js/challenges.js?v=20261207b"></script>
 {% endblock %}

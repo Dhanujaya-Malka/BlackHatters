@@ -1,6 +1,7 @@
 import json
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse, HTMLResponse
@@ -23,6 +24,7 @@ from app.models import (
     HintUnlock,
     Solve,
     User,
+    UserChallengeExtension,
     utcnow,
 )
 from app.services.ai_hints import request_ai_hint
@@ -79,6 +81,50 @@ def _require_kali_for_challenges(request: Request, user: User, config: CTFConfig
         )
 
 
+def _get_effective_challenge_expiry(
+    db: Session,
+    user: User,
+    ch: Challenge,
+    ext_map: Optional[Dict[int, datetime]] = None,
+) -> Tuple[Optional[datetime], bool]:
+    """
+    Return (effective_expires_at, is_extended) for a specific user & challenge.
+    - Newcomers (within 5 days of registration/verification) get at least 5 days on any expired/short-window challenge.
+    - Admins can also grant per-user extensions on expired challenges via UserChallengeExtension.
+    """
+    if ch.expires_at is None:
+        return None, False
+
+    now = utcnow()
+    effective_exp = ch.expires_at
+    is_extended = False
+
+    grace_until = getattr(user, "grace_until", None)
+    if grace_until is None and getattr(user, "created_at", None):
+        if (now - user.created_at) < timedelta(days=5):
+            grace_until = user.created_at + timedelta(days=5)
+
+    if grace_until and grace_until > now and effective_exp < grace_until:
+        effective_exp = grace_until
+        is_extended = True
+
+    if ext_map is not None:
+        user_ext = ext_map.get(ch.id)
+    else:
+        ext_row = (
+            db.query(UserChallengeExtension)
+            .filter(UserChallengeExtension.user_id == user.id, UserChallengeExtension.challenge_id == ch.id)
+            .first()
+        )
+        user_ext = ext_row.extended_until if ext_row else None
+
+    if user_ext and user_ext > effective_exp:
+        effective_exp = user_ext
+        is_extended = True
+
+    return effective_exp, is_extended
+
+
 @router.get("/challenges", response_class=HTMLResponse)
 def challenges_page(
     request: Request,
@@ -92,23 +138,44 @@ def challenges_page(
     all_challenges = query.order_by(Challenge.points.asc(), Challenge.id.asc()).all()
 
     solved_ids = _get_solved_challenge_ids(db, user, config)
+    ext_rows = (
+        db.query(UserChallengeExtension)
+        .filter(UserChallengeExtension.user_id == user.id)
+        .all()
+    )
+    ext_map = {r.challenge_id: r.extended_until for r in ext_rows}
+    now = utcnow()
+
     grouped: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    solved_challenges: List[Dict[str, Any]] = []
+    expired_challenges: List[Dict[str, Any]] = []
 
     for ch in all_challenges:
         solve_count = db.query(Solve).filter(Solve.challenge_id == ch.id).count()
-        grouped[ch.category].append({
+        eff_exp, is_extended = _get_effective_challenge_expiry(db, user, ch, ext_map)
+        is_solved = ch.id in solved_ids
+        is_expired = bool(eff_exp and eff_exp <= now)
+        card = {
             "id": ch.id,
             "title": ch.title,
             "category": ch.category,
             "points": ch.points,
             "is_dynamic": ch.is_dynamic,
             "is_hidden": ch.is_hidden,
-            "solved": ch.id in solved_ids,
+            "solved": is_solved,
+            "is_expired": is_expired,
+            "is_extended": is_extended,
             "solves_count": solve_count,
             "created_at_iso": (ch.created_at.isoformat() + "Z") if ch.created_at else None,
-            "expires_at_iso": (ch.expires_at.isoformat() + "Z") if ch.expires_at else None,
+            "expires_at_iso": (eff_exp.isoformat() + "Z") if eff_exp else None,
             "summary": (ch.description[:95] + "...") if len(ch.description) > 95 else ch.description,
-        })
+        }
+        if is_solved:
+            solved_challenges.append(card)
+        elif is_expired:
+            expired_challenges.append(card)
+        else:
+            grouped[ch.category].append(card)
 
     ordered_groups = []
     seen = set()
@@ -133,6 +200,8 @@ def challenges_page(
             "solved_count": len(solved_ids),
             "total_count": len(all_challenges),
             "ordered_groups": ordered_groups,
+            "solved_challenges": solved_challenges,
+            "expired_challenges": expired_challenges,
             "kali_unlocked": _has_kali_challenge_access(request, user, config),
             "csrf_token": csrf_token,
         },
@@ -154,7 +223,8 @@ def get_challenge_detail(
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
 
-    if ch.expires_at and ch.expires_at <= utcnow():
+    eff_exp, _ = _get_effective_challenge_expiry(db, user, ch)
+    if eff_exp and eff_exp <= utcnow():
         return {
             "correct": False,
             "message": "This challenge has expired. Submissions are closed.",
@@ -196,6 +266,7 @@ def get_challenge_detail(
         .all()
     )
 
+    eff_exp, is_extended = _get_effective_challenge_expiry(db, user, ch)
     return {
         "id": ch.id,
         "title": ch.title,
@@ -207,8 +278,9 @@ def get_challenge_detail(
         "min_points": ch.min_points if ch.is_dynamic else ch.points,
         "solved": ch.id in solved_ids,
         "solves_count": solve_count,
-        "expires_at": (ch.expires_at.isoformat() + "Z") if ch.expires_at else None,
-        "is_expired": bool(ch.expires_at and ch.expires_at <= utcnow()),
+        "expires_at": (eff_exp.isoformat() + "Z") if eff_exp else None,
+        "is_expired": bool(eff_exp and eff_exp <= utcnow()),
+        "is_extended": is_extended,
         "files": files_payload,
         "hints": hints_payload,
         "ai_assistant": {
@@ -246,7 +318,8 @@ async def submit_flag(
     if not ch or (ch.is_hidden and user.role != "admin"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
 
-    if ch.expires_at and ch.expires_at <= utcnow():
+    eff_exp, _ = _get_effective_challenge_expiry(db, user, ch)
+    if eff_exp and eff_exp <= utcnow():
         return {
             "correct": False,
             "message": "This challenge has expired. Submissions are closed.",

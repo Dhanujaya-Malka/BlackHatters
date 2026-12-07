@@ -1564,8 +1564,10 @@ h1.glitch.on::after {
   background: rgba(0, 0, 0, 0.8);
   backdrop-filter: blur(8px);
   display: none;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 20px;
 }
 
@@ -1576,8 +1578,9 @@ h1.glitch.on::after {
 .modal .panel {
   max-width: 660px;
   width: 100%;
-  max-height: 90vh;
+  max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  margin: auto 0;
   animation: popIn 0.25s ease both;
 }
 
@@ -4144,6 +4147,34 @@ body.has-sidebar .nav-operator-chip {
 
 .ex.gone {
   --c: #6b6b76;
+}
+
+.ex.ext {
+  --c: #6f7dff;
+}
+
+.ex.bw {
+  --c: #e4e4e7;
+}
+
+.chal[data-exp].ext {
+  --tc: #6f7dff;
+}
+
+.chal[data-exp].done {
+  --tc: #e4e4e7;
+  border-color: #2c2c34;
+  background: #050507;
+}
+
+.chal.done .pt {
+  color: #f4f4f6;
+}
+
+.chal.done::after {
+  color: #f4f4f6;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.35);
 }
 
 .ex .ring {

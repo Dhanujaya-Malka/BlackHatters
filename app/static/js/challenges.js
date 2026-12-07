@@ -75,12 +75,16 @@
           : 15 * D;
 
       const s = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
-      const k = s <= 0 ? "gone" : s < H ? "crit" : s < D ? "warn" : "";
-      const gone = k === "gone";
+      const isSolved = card.classList.contains("done");
+      const isExt = card.getAttribute("data-ext") === "1";
+      let k = s <= 0 ? "gone" : s < H ? "crit" : s < D ? "warn" : "";
+      if (isSolved) k = "bw";
+      else if (isExt && s > 0) k = "ext";
+      const gone = !isSolved && k === "gone";
       const offset = gone ? CIRC : CIRC * (1 - Math.min(1, s / winSec));
 
-      card.classList.remove("warn", "crit", "exp");
-      if (k === "warn" || k === "crit") card.classList.add(k);
+      card.classList.remove("warn", "crit", "exp", "ext");
+      if (k === "warn" || k === "crit" || k === "ext") card.classList.add(k);
       if (gone) card.classList.add("exp");
 
       if (!strip.dataset.init) {
@@ -89,11 +93,22 @@
           `<div class="ring"><svg class="r" viewBox="0 0 50 50"><circle class="bg" cx="25" cy="25" r="20"/><circle class="fg" cx="25" cy="25" r="20"/></svg><div class="ic"></div></div>` +
           `<div class="tx"><small></small><div class="dg"></div></div><span class="tier"></span>`;
       }
+      const tierLabels = {
+        ...TL,
+        ext: "Extended 5d+",
+        bw: "Solved",
+      };
       strip.className = "ex" + (k ? " " + k : "");
       strip.querySelector(".ic").innerHTML = gone ? LOCK_SVG : CLOCK_SVG;
-      strip.querySelector(".tx small").textContent = gone ? "Submissions closed" : "Expires in";
+      strip.querySelector(".tx small").textContent = gone
+        ? "Submissions closed"
+        : isSolved
+        ? "Completed"
+        : isExt
+        ? "Extended time"
+        : "Expires in";
       strip.querySelector(".dg").innerHTML = gone ? "<span>Expired</span>" : buildDigitsHtml(s);
-      strip.querySelector(".tier").textContent = TL[k];
+      strip.querySelector(".tier").textContent = tierLabels[k] || "";
       strip.querySelector(".fg").style.strokeDashoffset = String(offset);
     });
 
@@ -107,18 +122,54 @@
   tickExpiries();
   setInterval(tickExpiries, 1000);
 
-  /* Category Filter Pills */
-  document.querySelectorAll(".filter-pill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
-      pill.classList.add("active");
-      const target = pill.getAttribute("data-filter") || "ALL";
-      document.querySelectorAll(".category-block").forEach((blk) => {
-        const cat = blk.getAttribute("data-cat") || "";
-        blk.classList.toggle("hidden", target !== "ALL" && cat !== target);
+  /* Primary Tabs (ALL / SOLVED / EXPIRED) & Category Filter Pills */
+  const mainFilterBar = document.getElementById("main-filter-bar");
+  const catFilterBar = document.getElementById("cat-filter-bar");
+
+  function applyChallengeFilter() {
+    const activeMain = mainFilterBar
+      ? mainFilterBar.querySelector(".filter-pill.active")?.getAttribute("data-main-filter") || "ALL"
+      : "ALL";
+    const isAllTab = activeMain === "ALL";
+    if (catFilterBar) {
+      catFilterBar.classList.toggle("hidden", !isAllTab);
+    }
+
+    const activeCat = catFilterBar
+      ? catFilterBar.querySelector(".filter-pill.active")?.getAttribute("data-filter") || "ALL"
+      : "ALL";
+
+    document.querySelectorAll(".category-block").forEach((blk) => {
+      const cat = blk.getAttribute("data-cat") || "";
+      if (!isAllTab) {
+        blk.classList.toggle("hidden", cat !== activeMain);
+      } else if (activeCat === "ALL") {
+        blk.classList.toggle("hidden", cat === "__SOLVED__" || cat === "__EXPIRED__");
+      } else {
+        blk.classList.toggle("hidden", cat !== activeCat);
+      }
+    });
+  }
+
+  if (mainFilterBar) {
+    mainFilterBar.querySelectorAll(".filter-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        mainFilterBar.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        applyChallengeFilter();
       });
     });
-  });
+  }
+
+  if (catFilterBar) {
+    catFilterBar.querySelectorAll(".filter-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        catFilterBar.querySelectorAll(".filter-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        applyChallengeFilter();
+      });
+    });
+  }
 
   /* Open Challenge Modal */
   async function openChallenge(chalId) {

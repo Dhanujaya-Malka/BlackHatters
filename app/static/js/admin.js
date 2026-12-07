@@ -971,6 +971,48 @@
     });
   });
 
+  const extAllCb = document.getElementById("ext-user-all");
+  const extBtn = document.getElementById("ext-exp-btn");
+  const extDaysInp = document.getElementById("ext-exp-days");
+  const extMsgEl = document.getElementById("ext-exp-msg");
+
+  if (extAllCb) {
+    extAllCb.addEventListener("change", () => {
+      document.querySelectorAll(".ext-user-cb").forEach((cb) => {
+        cb.checked = extAllCb.checked;
+      });
+    });
+  }
+
+  if (extBtn) {
+    extBtn.addEventListener("click", async () => {
+      const userIds = Array.from(document.querySelectorAll(".ext-user-cb:checked")).map((cb) => Number(cb.value));
+      const days = Math.max(1, parseInt(extDaysInp?.value || "5", 10) || 5);
+      if (!userIds.length) {
+        if (extMsgEl) {
+          extMsgEl.textContent = "Select at least one user checkbox first.";
+          extMsgEl.className = "msg err";
+        }
+        return;
+      }
+      try {
+        const res = await BH.apiFetch("/api/admin/users/extend-expired", {
+          method: "POST",
+          body: JSON.stringify({ user_ids: userIds, days }),
+        });
+        if (extMsgEl) {
+          extMsgEl.textContent = `Extended ${res.challenges_extended} expired challenge(s) by +${res.days} days for ${res.users_updated} user(s).`;
+          extMsgEl.className = "msg ok";
+        }
+      } catch (err) {
+        if (extMsgEl) {
+          extMsgEl.textContent = err.message;
+          extMsgEl.className = "msg err";
+        }
+      }
+    });
+  }
+
   /* 12. Suspension Appeals (Admin Only) */
   document.querySelectorAll("[data-approve-appeal]").forEach((btn) => {
     btn.addEventListener("click", async () => {

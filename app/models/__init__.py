@@ -6,6 +6,7 @@ from app.models.challenge import (
     ChallengeSubmissionFile,
     Hint,
     HintUnlock,
+    UserChallengeExtension,
 )
 from app.models.submission import Submission, Solve
 from app.models.config import CTFConfig, AIHintLog, UpcomingEvent
@@ -25,6 +26,7 @@ __all__ = [
     "ChallengeSubmissionFile",
     "Hint",
     "HintUnlock",
+    "UserChallengeExtension",
     "Submission",
     "Solve",
     "CTFConfig",

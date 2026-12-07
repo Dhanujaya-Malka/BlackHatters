@@ -30,6 +30,7 @@ from app.models import (
     ThreatEvent,
     UpcomingEvent,
     User,
+    UserChallengeExtension,
     UserSession,
     utcnow,
 )
@@ -584,8 +585,62 @@ async def api_admin_verify_user(
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
     u.is_verified = True
+    if u.grace_until is None and u.created_at and (utcnow() - u.created_at).total_seconds() < 86400 * 5:
+        u.grace_until = utcnow() + timedelta(days=5)
     db.commit()
     return {"ok": True, "is_verified": u.is_verified}
+
+
+class ExtendExpiredPayload(BaseModel):
+    user_ids: List[int] = Field(..., min_length=1)
+    days: int = Field(..., ge=1, le=365)
+
+
+@router.post("/api/admin/users/extend-expired")
+async def api_admin_extend_expired_for_users(
+    payload: ExtendExpiredPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    """Extend all currently expired challenges by N days for the selected users."""
+    now = utcnow()
+    expired_chals = (
+        db.query(Challenge)
+        .filter(Challenge.expires_at.isnot(None), Challenge.expires_at <= now)
+        .all()
+    )
+    if not expired_chals:
+        return {"ok": True, "users_updated": 0, "challenges_extended": 0, "days": payload.days}
+
+    valid_users = db.query(User).filter(User.id.in_(payload.user_ids)).all()
+    target_until = now + timedelta(days=payload.days)
+    for u in valid_users:
+        for ch in expired_chals:
+            ext = (
+                db.query(UserChallengeExtension)
+                .filter(UserChallengeExtension.user_id == u.id, UserChallengeExtension.challenge_id == ch.id)
+                .first()
+            )
+            if ext:
+                ext.extended_until = target_until
+            else:
+                db.add(UserChallengeExtension(user_id=u.id, challenge_id=ch.id, extended_until=target_until))
+        create_event(
+            db,
+            kind="notification",
+            severity="green",
+            title="Expired Challenges Extended",
+            message=f"An admin granted you +{payload.days} day(s) access on {len(expired_chals)} expired challenge(s).",
+            target_user_id=u.id,
+        )
+    db.commit()
+    return {
+        "ok": True,
+        "users_updated": len(valid_users),
+        "challenges_extended": len(expired_chals),
+        "days": payload.days,
+    }
 
 
 @router.post("/api/admin/users/{user_id}/unverify")

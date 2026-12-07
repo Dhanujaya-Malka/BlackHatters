@@ -52,6 +52,10 @@ def init_db():
                 conn.execute(text("ALTER TABLE users ADD COLUMN suspension_reason TEXT"))
                 conn.execute(text("ALTER TABLE users ADD COLUMN suspension_days INTEGER"))
             print("[+] Migrated users: added temporary suspension columns.")
+        if "grace_until" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN grace_until TIMESTAMP"))
+            print("[+] Migrated users: added grace_until column.")
     if "challenges" in insp.get_table_names():
         ccols = {c["name"] for c in insp.get_columns("challenges")}
         if "expires_at" not in ccols:

@@ -118,3 +118,18 @@ class HintUnlock(Base):
         UniqueConstraint("hint_id", "user_id", name="uq_hint_user"),
         UniqueConstraint("hint_id", "team_id", name="uq_hint_team"),
     )
+
+
+class UserChallengeExtension(Base):
+    """Per-user expiration extension for expired challenges (newcomer grace or admin grant)."""
+    __tablename__ = "user_challenge_extensions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    challenge_id = Column(Integer, ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    extended_until = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "challenge_id", name="uq_user_chal_ext"),
+    )

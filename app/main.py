@@ -39,6 +39,9 @@ if "users" in _insp.get_table_names():
             _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspended_until TIMESTAMP"))
             _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspension_reason TEXT"))
             _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN suspension_days INTEGER"))
+    if "grace_until" not in _ucols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN grace_until TIMESTAMP"))
 if "challenges" in _insp.get_table_names():
     _ccols = {c["name"] for c in _insp.get_columns("challenges")}
     if "expires_at" not in _ccols:

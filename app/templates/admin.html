@@ -337,12 +337,18 @@
     <div class="panel" style="margin-bottom: 24px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
         <div class="section-tag" style="margin-bottom: 0;">// REGISTERED USERS</div>
-        <input class="cyber-input" id="user-search" style="max-width:260px;" placeholder="Filter users by callsign or email..." />
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input class="cyber-input" id="ext-exp-days" type="number" min="1" max="365" value="5" style="width:90px;" title="Days to extend expired challenges" />
+          <button type="button" class="btn btn-secondary btn-sm" id="ext-exp-btn">+ Days to Expired (Selected Users)</button>
+          <input class="cyber-input" id="user-search" style="max-width:240px;" placeholder="Filter users by callsign or email..." />
+        </div>
       </div>
+      <div class="msg" id="ext-exp-msg" style="margin-bottom: 10px;"></div>
       <div class="board-wrap">
         <table class="board">
           <thead>
             <tr>
+              <th><input type="checkbox" id="ext-user-all" title="Select all" style="width:auto;" /></th>
               <th>ID</th>
               <th>CALLSIGN</th>
               <th>EMAIL</th>
@@ -357,6 +363,7 @@
             {% for u in users %}
               {% set last_lg = last_login_map.get(u.id) %}
               <tr>
+                <td><input type="checkbox" class="ext-user-cb" value="{{ u.id }}" style="width:auto;" /></td>
                 <td>#{{ u.id }}</td>
                 <td>{{ u.username }}</td>
                 <td style="color:var(--dim);">{{ u.email }}</td>
