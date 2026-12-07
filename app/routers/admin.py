@@ -643,6 +643,36 @@ async def api_admin_extend_expired_for_users(
     }
 
 
+class ResetExtensionsPayload(BaseModel):
+    user_ids: List[int] = Field(..., min_length=1)
+
+
+@router.post("/api/admin/users/reset-extensions")
+async def api_admin_reset_extensions_for_users(
+    payload: ResetExtensionsPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    """Remove all per-user challenge extensions for the selected users."""
+    valid_users = db.query(User).filter(User.id.in_(payload.user_ids)).all()
+    valid_ids = [u.id for u in valid_users]
+    if not valid_ids:
+        return {"ok": True, "users_reset": 0, "extensions_removed": 0}
+
+    removed = (
+        db.query(UserChallengeExtension)
+        .filter(UserChallengeExtension.user_id.in_(valid_ids))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {
+        "ok": True,
+        "users_reset": len(valid_ids),
+        "extensions_removed": int(removed or 0),
+    }
+
+
 @router.post("/api/admin/users/{user_id}/unverify")
 async def api_admin_unverify_user(
     user_id: int,

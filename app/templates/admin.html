@@ -340,6 +340,7 @@
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <input class="cyber-input" id="ext-exp-days" type="number" min="1" max="365" value="5" style="width:90px;" title="Days to extend expired challenges" />
           <button type="button" class="btn btn-secondary btn-sm" id="ext-exp-btn">+ Days to Expired (Selected Users)</button>
+          <button type="button" class="btn btn-danger btn-sm" id="ext-reset-btn">Reset Days (Selected Users)</button>
           <input class="cyber-input" id="user-search" style="max-width:240px;" placeholder="Filter users by callsign or email..." />
         </div>
       </div>
@@ -950,5 +951,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/admin.js?v=20261202n"></script>
+<script src="/static/js/admin.js?v=20261207c"></script>
 {% endblock %}

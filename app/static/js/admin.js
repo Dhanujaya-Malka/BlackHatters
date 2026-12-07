@@ -973,6 +973,7 @@
 
   const extAllCb = document.getElementById("ext-user-all");
   const extBtn = document.getElementById("ext-exp-btn");
+  const extResetBtn = document.getElementById("ext-reset-btn");
   const extDaysInp = document.getElementById("ext-exp-days");
   const extMsgEl = document.getElementById("ext-exp-msg");
 
@@ -984,9 +985,20 @@
     });
   }
 
+  function getSelectedExtUserIds() {
+    return Array.from(document.querySelectorAll(".ext-user-cb:checked")).map((cb) => Number(cb.value));
+  }
+
+  function clearExtCheckboxes() {
+    if (extAllCb) extAllCb.checked = false;
+    document.querySelectorAll(".ext-user-cb").forEach((cb) => {
+      cb.checked = false;
+    });
+  }
+
   if (extBtn) {
     extBtn.addEventListener("click", async () => {
-      const userIds = Array.from(document.querySelectorAll(".ext-user-cb:checked")).map((cb) => Number(cb.value));
+      const userIds = getSelectedExtUserIds();
       const days = Math.max(1, parseInt(extDaysInp?.value || "5", 10) || 5);
       if (!userIds.length) {
         if (extMsgEl) {
@@ -1000,8 +1012,39 @@
           method: "POST",
           body: JSON.stringify({ user_ids: userIds, days }),
         });
+        clearExtCheckboxes();
         if (extMsgEl) {
           extMsgEl.textContent = `Extended ${res.challenges_extended} expired challenge(s) by +${res.days} days for ${res.users_updated} user(s).`;
+          extMsgEl.className = "msg ok";
+        }
+      } catch (err) {
+        if (extMsgEl) {
+          extMsgEl.textContent = err.message;
+          extMsgEl.className = "msg err";
+        }
+      }
+    });
+  }
+
+  if (extResetBtn) {
+    extResetBtn.addEventListener("click", async () => {
+      const userIds = getSelectedExtUserIds();
+      if (!userIds.length) {
+        if (extMsgEl) {
+          extMsgEl.textContent = "Select at least one user checkbox first.";
+          extMsgEl.className = "msg err";
+        }
+        return;
+      }
+      if (!confirm(`Reset all added challenge days for ${userIds.length} selected user(s)?`)) return;
+      try {
+        const res = await BH.apiFetch("/api/admin/users/reset-extensions", {
+          method: "POST",
+          body: JSON.stringify({ user_ids: userIds }),
+        });
+        clearExtCheckboxes();
+        if (extMsgEl) {
+          extMsgEl.textContent = `Reset ${res.extensions_removed} challenge extension(s) for ${res.users_reset} user(s).`;
           extMsgEl.className = "msg ok";
         }
       } catch (err) {
