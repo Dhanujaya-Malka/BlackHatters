@@ -941,3 +941,57 @@ def test_admin_password_reset_allows_user_custom_password(client, db_session_fac
     assert client.get("/challenges").status_code == 200
     assert login_user(client, "pw_user", "MyOwnCustomPassword#2026")[0].status_code == 200
 
+
+def test_admin_bulk_challenge_expiry(client):
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+    ids = []
+    for idx in range(2):
+        res = client.post(
+            "/api/admin/challenges",
+            json={
+                "title": f"Bulk Exp {idx}",
+                "category": "Web",
+                "description": "test",
+                "points": 100,
+                "flag": "FLAG{exp}",
+                "flag_type": "static",
+            },
+            headers={"X-CSRF-Token": csrf_adm},
+        )
+        assert res.status_code == 200
+        ids.append(res.json()["id"])
+
+    # Set exact datetime
+    r_set = client.post(
+        "/api/admin/challenges/bulk-expiry",
+        json={"ids": ids, "mode": "set", "expires_at": "2030-06-15T12:00:00Z"},
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert r_set.status_code == 200 and r_set.json()["affected"] == 2
+    assert "2030-06-15T12:00:00" in client.get(f"/api/admin/challenges/{ids[0]}").json()["expires_at"]
+
+    # Shift forward (+5 days) then backward (-3 days) -> net +2 days (2030-06-17)
+    r_fwd = client.post(
+        "/api/admin/challenges/bulk-expiry",
+        json={"ids": ids, "mode": "shift", "days": 5},
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert r_fwd.status_code == 200
+    r_back = client.post(
+        "/api/admin/challenges/bulk-expiry",
+        json={"ids": ids, "mode": "shift", "days": -3},
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert r_back.status_code == 200
+    assert "2030-06-17T12:00:00" in client.get(f"/api/admin/challenges/{ids[1]}").json()["expires_at"]
+
+    # Clear expiry -> Never
+    r_clr = client.post(
+        "/api/admin/challenges/bulk-expiry",
+        json={"ids": ids, "mode": "clear"},
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert r_clr.status_code == 200
+    assert client.get(f"/api/admin/challenges/{ids[0]}").json()["expires_at"] == ""
+
+

@@ -139,6 +139,13 @@ class ChallengeBulkActionPayload(BaseModel):
     action: str = Field(...)  # hide | unhide | delete
 
 
+class ChallengeBulkExpiryPayload(BaseModel):
+    ids: List[int] = Field(..., min_length=1)
+    mode: str = Field(...)  # shift | set | clear
+    days: int = Field(default=0, ge=-3650, le=3650)
+    expires_at: Optional[str] = None
+
+
 def _build_admin_state(db: Session, config: CTFConfig, admin: User) -> dict:
     """Build complete live admin snapshot for the Admin Command Center UI."""
     now = utcnow()
@@ -196,6 +203,7 @@ def _build_admin_state(db: Session, config: CTFConfig, admin: User) -> dict:
             "m": c.flag_type,
             "ex": c.expires_at.strftime("%Y-%m-%d %H:%M") if c.expires_at else "Never",
             "ex_iso": c.expires_at.strftime("%Y-%m-%dT%H:%M") if c.expires_at else "",
+            "is_exp": bool(c.expires_at and c.expires_at <= now),
             "hid": 1 if c.is_hidden else 0,
             "ai": 1 if c.ai_hint_enabled else 0,
             "solves": solve_counts.get(c.id, 0),
@@ -474,6 +482,41 @@ async def api_admin_challenges_bulk_action(
             ch.is_hidden = hid
     db.commit()
     return {"ok": True, "affected": len(items), "action": payload.action}
+
+
+@router.post("/api/admin/challenges/bulk-expiry")
+async def api_admin_challenges_bulk_expiry(
+    payload: ChallengeBulkExpiryPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    """Shift (+/- days), set an exact datetime, or clear expiry for selected challenges."""
+    if payload.mode not in ("shift", "set", "clear"):
+        raise HTTPException(status_code=400, detail="mode must be shift, set, or clear.")
+
+    items = db.query(Challenge).filter(Challenge.id.in_(payload.ids)).all()
+    now = utcnow()
+
+    if payload.mode == "clear":
+        for ch in items:
+            ch.expires_at = None
+    elif payload.mode == "set":
+        target_dt = _parse_iso_dt(payload.expires_at)
+        if not target_dt:
+            raise HTTPException(status_code=400, detail="A valid expires_at date/time is required.")
+        for ch in items:
+            ch.expires_at = target_dt
+    elif payload.mode == "shift":
+        if payload.days == 0:
+            raise HTTPException(status_code=400, detail="days must be non-zero when shifting expiry.")
+        delta = timedelta(days=payload.days)
+        for ch in items:
+            base = ch.expires_at or now
+            ch.expires_at = base + delta
+
+    db.commit()
+    return {"ok": True, "affected": len(items), "mode": payload.mode, "days": payload.days}
 
 
 @router.get("/api/admin/challenges/{challenge_id}")

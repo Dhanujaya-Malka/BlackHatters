@@ -320,6 +320,7 @@
     return (
       (selIds.length
         ? `<div class="bulk">${selIds.length} selected<span style="flex:1"></span>` +
+          `<button type="button" class="b s" data-a="bexp">Change Expiry</button>` +
           `<button type="button" class="b s" data-a="bhide">Hide</button>` +
           `<button type="button" class="b s" data-a="bshow">Unhide</button>` +
           `<button type="button" class="b s d" data-a="bdel">Delete</button></div>`
@@ -337,7 +338,7 @@
               `<td>${E(c.c)}</td>` +
               `<td class="n">${c.p}</td>` +
               `<td class="m">${E(c.m)}</td>` +
-              `<td class="m">${E(c.ex)}</td>` +
+              `<td class="m">${c.is_exp ? `<span style="color:var(--crit);">${E(c.ex)} (Exp)</span>` : E(c.ex)}</td>` +
               `<td>${c.hid ? badge("Hidden", "crit") : badge("Visible", "ok")}</td>` +
               `<td>` +
               (c.h || []).map((h) => `<span class="ch">Hint · ${h.cost} pts</span>`).join("") +
@@ -1070,6 +1071,94 @@
           toast(`Deleted ${ids.length} challenge(s)`);
         }
       );
+    },
+
+    bexp: () => {
+      const ids = Object.keys(S.sel).filter((k) => S.sel[k]).map(Number);
+      if (!ids.length) return;
+      const defaultSetVal = toLocalInputVal(new Date(Date.now() + 15 * 86400 * 1000));
+      const body =
+        `<div class="fl">` +
+        `<p style="color:var(--mute);margin:0;">Move expiry date forward or backward for <b>${ids.length}</b> selected challenge(s).</p>` +
+        fld(
+          "Adjustment mode",
+          `<select name="mode" id="bexp-mode">` +
+            `<option value="shift">Shift current expiry by days (+ / -)</option>` +
+            `<option value="set">Set exact expiry date &amp; time</option>` +
+            `<option value="clear">Remove expiry (Never expire)</option>` +
+          `</select>`
+        ) +
+        `<div id="bexp-shift-box">` +
+          fld("Days to move (+ forward, - backward)", `<div class="row"><input type="number" name="days" id="bexp-days" value="5" min="-3650" max="3650" style="flex:1;">` +
+            `<button type="button" class="b s" data-bexp-delta="-5">-5d</button>` +
+            `<button type="button" class="b s" data-bexp-delta="-1">-1d</button>` +
+            `<button type="button" class="b s" data-bexp-delta="5">+5d</button>` +
+            `<button type="button" class="b s" data-bexp-delta="15">+15d</button></div>`) +
+          `<div class="m" style="margin-top:6px;">Challenges with no expiry will shift relative to now.</div>` +
+        `</div>` +
+        `<div id="bexp-set-box" style="display:none;">` +
+          fld("New expiry date & time (local -> UTC)", `<div class="row"><input type="datetime-local" name="ex" id="bexp-dt" value="${defaultSetVal}" style="flex:1;">` +
+            `<button type="button" class="b s" data-bexp-preset="-1">Expire now</button>` +
+            `<button type="button" class="b s" data-bexp-preset="5">+5d</button>` +
+            `<button type="button" class="b s" data-bexp-preset="15">+15d</button></div>`) +
+        `</div>` +
+        `</div>`;
+
+      modal(`Change Expiry // ${ids.length} challenge(s)`, body, "Apply Expiry Change", async (f) => {
+        const mode = f.get("mode") || "shift";
+        const days = parseInt(f.get("days") || "0", 10) || 0;
+        const exRaw = (f.get("ex") || "").trim();
+        if (mode === "shift" && days === 0) {
+          toast("Enter a non-zero number of days (e.g. 5 or -3)", true);
+          return false;
+        }
+        if (mode === "set" && !exRaw) {
+          toast("Pick a date and time first", true);
+          return false;
+        }
+        const payload = {
+          ids,
+          mode,
+          days,
+          expires_at: mode === "set" && exRaw ? new Date(exRaw).toISOString() : null,
+        };
+        const res = await apiFetch("/api/admin/challenges/bulk-expiry", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        S.sel = {};
+        const desc =
+          mode === "clear"
+            ? `Cleared expiry for ${res.affected} challenge(s)`
+            : mode === "set"
+              ? `Set expiry for ${res.affected} challenge(s)`
+              : `Shifted expiry by ${days > 0 ? `+${days}` : days}d for ${res.affected} challenge(s)`;
+        addLog(desc);
+        await refreshState();
+        toast(desc);
+      });
+
+      const modeSel = $("bexp-mode");
+      const shiftBox = $("bexp-shift-box");
+      const setBox = $("bexp-set-box");
+      if (modeSel) {
+        modeSel.addEventListener("change", () => {
+          shiftBox.style.display = modeSel.value === "shift" ? "block" : "none";
+          setBox.style.display = modeSel.value === "set" ? "block" : "none";
+        });
+      }
+      document.querySelectorAll("[data-bexp-delta]").forEach((btn) => {
+        btn.onclick = () => {
+          if ($("bexp-days")) $("bexp-days").value = btn.dataset.bexpDelta;
+        };
+      });
+      document.querySelectorAll("[data-bexp-preset]").forEach((btn) => {
+        btn.onclick = () => {
+          const d = Number(btn.dataset.bexpPreset);
+          const dt = new Date(Date.now() + d * 86400 * 1000);
+          if ($("bexp-dt")) $("bexp-dt").value = toLocalInputVal(dt);
+        };
+      });
     },
 
     cimp: () => {
