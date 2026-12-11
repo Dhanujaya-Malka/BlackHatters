@@ -903,3 +903,41 @@ def test_scoreboard_shows_verified_zero_pts_and_live_online_status(client):
     payload_off = client.get("/api/scoreboard").json()
     row_off = next(r for r in payload_off["scoreboard"] if r["name"] == "wait_op")
     assert row_off["is_online"] is False
+
+
+def test_admin_password_reset_allows_user_custom_password(client, db_session_factory):
+    csrf_u = register_and_login(client, "pw_user", "InitialPass1!")
+    with TestClient(app) as adm_client:
+        _, csrf_adm = login_user(adm_client, "admin", "AdminPass123!")
+        uid = next(u["id"] for u in adm_client.get("/api/admin/users").json()["users"] if u["username"] == "pw_user")
+        reset_res = adm_client.post(
+            f"/api/admin/users/{uid}/reset-password",
+            json={"new_password": "TempReset99!"},
+            headers={"X-CSRF-Token": csrf_adm},
+        )
+        assert reset_res.status_code == 200
+        assert reset_res.json()["must_change_password"] is True
+
+    # User logs in with temporary password -> directed to /profile to set own password
+    login_resp, csrf_tmp = login_user(client, "pw_user", "TempReset99!")
+    assert login_resp.status_code == 200
+    assert login_resp.json()["must_change_password"] is True
+    assert "/profile" in login_resp.json()["redirect"]
+
+    # Visiting /challenges redirects to /profile until user sets their chosen password
+    ch_redir = client.get("/challenges", follow_redirects=False)
+    assert ch_redir.status_code == 302
+    assert "/profile" in ch_redir.headers["location"]
+
+    # User sets whatever password they want (no current_password needed during forced reset)
+    chg = client.post(
+        "/api/auth/change-password",
+        json={"current_password": "", "new_password": "MyOwnCustomPassword#2026", "confirm_password": "MyOwnCustomPassword#2026"},
+        headers={"X-CSRF-Token": csrf_tmp},
+    )
+    assert chg.status_code == 200
+
+    # User can now access /challenges and re-login with their own password
+    assert client.get("/challenges").status_code == 200
+    assert login_user(client, "pw_user", "MyOwnCustomPassword#2026")[0].status_code == 200
+

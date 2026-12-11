@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
@@ -132,6 +132,8 @@ def challenges_page(
     db: Session = Depends(get_db),
     config: CTFConfig = Depends(get_ctf_config),
 ):
+    if getattr(user, "must_change_password", False):
+        return RedirectResponse(url="/profile?reset=1#password-panel", status_code=302)
     query = db.query(Challenge)
     if user.role != "admin":
         query = query.filter(Challenge.is_hidden.is_(False))

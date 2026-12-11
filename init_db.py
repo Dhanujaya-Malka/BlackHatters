@@ -56,6 +56,10 @@ def init_db():
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE users ADD COLUMN grace_until TIMESTAMP"))
             print("[+] Migrated users: added grace_until column.")
+        if "must_change_password" not in ucols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE"))
+            print("[+] Migrated users: added must_change_password column.")
     if "challenges" in insp.get_table_names():
         ccols = {c["name"] for c in insp.get_columns("challenges")}
         if "expires_at" not in ccols:

@@ -39,6 +39,7 @@ class User(Base):
     suspension_reason = Column(Text, nullable=True)
     suspension_days = Column(Integer, nullable=True)
     grace_until = Column(DateTime, nullable=True)
+    must_change_password = Column(Boolean, default=False, nullable=False)
     avatar_url = Column(String(255), nullable=True)
     banner_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)

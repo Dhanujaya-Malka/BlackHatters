@@ -134,13 +134,14 @@ def _parse_iso_dt(val: Optional[str]) -> Optional[datetime]:
         raise HTTPException(status_code=400, detail=f"Invalid datetime format: {val}") from exc
 
 
-@router.get("/admin", response_class=HTMLResponse)
-def admin_dashboard_page(
-    request: Request,
-    admin: User = Depends(require_admin_page),
-    db: Session = Depends(get_db),
-    config: CTFConfig = Depends(get_ctf_config),
-):
+class ChallengeBulkActionPayload(BaseModel):
+    ids: List[int] = Field(..., min_length=1)
+    action: str = Field(...)  # hide | unhide | delete
+
+
+def _build_admin_state(db: Session, config: CTFConfig, admin: User) -> dict:
+    """Build complete live admin snapshot for the Admin Command Center UI."""
+    now = utcnow()
     challenges = db.query(Challenge).order_by(Challenge.id.desc()).all()
     users = db.query(User).order_by(User.id.asc()).all()
     teams = db.query(Team).order_by(Team.id.asc()).all()
@@ -148,28 +149,62 @@ def admin_dashboard_page(
     live_board = get_scoreboard_data(db, config, include_frozen_live=True)
     notifications_list = db.query(Notification).order_by(Notification.created_at.desc()).limit(100).all()
     login_logs = db.query(LoginLog).order_by(LoginLog.created_at.desc()).limit(150).all()
-
-    last_login_map = {}
-    for lg in login_logs:
-        if lg.user_id and lg.success and lg.user_id not in last_login_map:
-            last_login_map[lg.user_id] = lg
-
-    pending_users = [u for u in users if not u.is_verified]
+    threats_list = db.query(ThreatEvent).order_by(ThreatEvent.created_at.desc()).limit(100).all()
+    upcoming_events = ensure_default_events(db)
     pending_appeals = (
         db.query(SuspensionAppeal)
         .filter(SuspensionAppeal.status == "pending")
         .order_by(SuspensionAppeal.created_at.desc())
         .all()
     )
-    upcoming_events = ensure_default_events(db)
     raw_chal_subs = (
         db.query(ChallengeSubmission)
         .order_by(ChallengeSubmission.created_at.desc())
         .limit(100)
         .all()
     )
-    pending_chal_subs = []
-    reviewed_chal_subs = []
+
+    last_login_map = {}
+    for lg in login_logs:
+        if lg.user_id and lg.success and lg.user_id not in last_login_map:
+            last_login_map[lg.user_id] = lg
+
+    ext_rows = db.query(UserChallengeExtension).filter(UserChallengeExtension.extended_until > now).all()
+    ext_count_map = {}
+    for er in ext_rows:
+        ext_count_map[er.user_id] = ext_count_map.get(er.user_id, 0) + 1
+
+    team_name_map = {t.id: t.name for t in teams}
+    user_name_map = {u.id: u.username for u in users}
+    chal_title_map = {c.id: c.title for c in challenges}
+
+    solve_counts = {}
+    for sl in db.query(Solve.challenge_id).all():
+        solve_counts[sl[0]] = solve_counts.get(sl[0], 0) + 1
+
+    chal_items = []
+    for c in challenges:
+        chal_items.append({
+            "id": c.id,
+            "t": c.title,
+            "c": c.category,
+            "p": c.points,
+            "dyn": bool(c.is_dynamic),
+            "init": c.initial_points,
+            "minp": c.min_points,
+            "dec": c.decay,
+            "m": c.flag_type,
+            "ex": c.expires_at.strftime("%Y-%m-%d %H:%M") if c.expires_at else "Never",
+            "ex_iso": c.expires_at.strftime("%Y-%m-%dT%H:%M") if c.expires_at else "",
+            "hid": 1 if c.is_hidden else 0,
+            "ai": 1 if c.ai_hint_enabled else 0,
+            "solves": solve_counts.get(c.id, 0),
+            "h": [{"id": h.id, "content": h.content, "cost": h.cost, "order": h.order} for h in c.hints],
+            "f": [{"id": cf.id, "name": cf.original_filename, "size": cf.file_size} for cf in c.files],
+        })
+
+    pending_subs = []
+    reviewed_subs = []
     for cs in raw_chal_subs:
         try:
             parsed_hints = json.loads(cs.hints_json or "[]")
@@ -195,10 +230,202 @@ def admin_dashboard_page(
             "created_at": cs.created_at.strftime("%Y-%m-%d %H:%M UTC"),
         }
         if cs.status == "pending":
-            pending_chal_subs.append(item)
+            pending_subs.append(item)
         else:
-            reviewed_chal_subs.append(item)
+            reviewed_subs.append(item)
 
+    ev_items = []
+    for ev in upcoming_events:
+        try:
+            slots = json.loads(ev.team_slots_json or "[]")
+            if not isinstance(slots, list):
+                slots = []
+        except ValueError:
+            slots = []
+        ev_items.append({
+            "id": ev.id,
+            "t": ev.title,
+            "desc": ev.description,
+            "badge": ev.badge_text,
+            "type": "own" if ev.is_hosted else "ext",
+            "is_hosted": bool(ev.is_hosted),
+            "d": ev.event_date_label,
+            "iso": ev.countdown_iso,
+            "s": ev.filled_spots,
+            "cap": ev.total_spots,
+            "slots": [str(x) for x in slots],
+            "img": ev.image_url or "",
+            "reg": bool(ev.allow_registration),
+        })
+
+    us_items = []
+    pending_users = []
+    for u in users:
+        lg = last_login_map.get(u.id)
+        ll_str = f"{lg.created_at.strftime('%m-%d %H:%M')} // {lg.ip_address or '—'}" if lg else "Never"
+        grace_on = bool(getattr(u, "grace_until", None) and u.grace_until > now)
+        row = {
+            "id": u.id,
+            "n": u.username,
+            "e": u.email,
+            "r": u.role,
+            "tm": team_name_map.get(u.team_id, "") if u.team_id else "",
+            "ll": ll_str,
+            "v": 1 if u.is_verified else 0,
+            "sus": 1 if u.is_banned else 0,
+            "sus_reason": u.suspension_reason or "",
+            "sus_until": u.suspended_until.strftime("%Y-%m-%d %H:%M") if u.suspended_until else "",
+            "ext": ext_count_map.get(u.id, 0),
+            "grace": grace_on,
+            "pw_reset": bool(getattr(u, "must_change_password", False)),
+            "created": u.created_at.strftime("%Y-%m-%d %H:%M"),
+        }
+        us_items.append(row)
+        if not u.is_verified:
+            pending_users.append(row)
+
+    appeal_items = [
+        {
+            "id": ap.id,
+            "user_id": ap.user_id,
+            "username": user_name_map.get(ap.user_id, f"User #{ap.user_id}"),
+            "message": ap.message,
+            "created_at": ap.created_at.strftime("%m-%d %H:%M"),
+        }
+        for ap in pending_appeals
+    ]
+
+    team_items = [
+        {
+            "id": t.id,
+            "name": t.name,
+            "members_count": len(t.members),
+            "is_banned": bool(t.is_banned),
+            "created": t.created_at.strftime("%Y-%m-%d"),
+        }
+        for t in teams
+    ]
+
+    sub_items = [
+        {
+            "id": s.id,
+            "t": s.submitted_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "u": user_name_map.get(s.user_id, f"User #{s.user_id}"),
+            "c": chal_title_map.get(s.challenge_id, f"Challenge #{s.challenge_id}"),
+            "f": s.submitted_flag,
+            "r": 1 if s.is_correct else 0,
+            "ip": s.ip_address or "—",
+        }
+        for s in submissions
+    ]
+
+    al_items = [
+        {
+            "id": n.id,
+            "ty": n.kind,
+            "sev": n.severity,
+            "t": n.title,
+            "m": n.message,
+            "to": user_name_map.get(n.target_user_id, "") if n.target_user_id else "All",
+            "w": n.created_at.strftime("%m-%d %H:%M"),
+        }
+        for n in notifications_list
+    ]
+
+    login_items = [
+        {
+            "id": lg.id,
+            "w": lg.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "u": lg.identifier,
+            "ok": bool(lg.success),
+            "ip": lg.ip_address or "—",
+            "ua": (lg.user_agent or "—")[:90],
+        }
+        for lg in login_logs
+    ]
+
+    threat_items = [
+        {
+            "id": th.id,
+            "type": th.threat_type,
+            "sev": th.severity,
+            "title": th.title,
+            "details": th.details,
+            "u": user_name_map.get(th.user_id, "Guest") if th.user_id else "Guest",
+            "ip": th.ip_address or "—",
+            "resolved": bool(th.is_resolved),
+            "w": th.created_at.strftime("%m-%d %H:%M"),
+        }
+        for th in threats_list
+    ]
+
+    ctf_state = "live"
+    if config.end_time and now > config.end_time:
+        ctf_state = "ended"
+    elif config.start_time and now < config.start_time:
+        ctf_state = "not_started"
+
+    return {
+        "admin": {"id": admin.id, "username": admin.username},
+        "max_upload_mb": settings.MAX_UPLOAD_SIZE_MB,
+        "ctf": {
+            "state": ctf_state,
+            "pause": bool(config.is_paused),
+            "freeze": bool(config.is_frozen),
+            "ai": bool(config.ai_hints_enabled),
+            "kali": bool(getattr(config, "require_kali_for_challenges", True)),
+            "title": config.title,
+            "mode": config.user_mode,
+            "start": config.start_time.isoformat() if config.start_time else "",
+            "end": config.end_time.isoformat() if config.end_time else "",
+            "limit": config.ai_hint_limit_per_user,
+            "aicost": config.ai_hint_cost,
+            "rules": config.ctf_rules or "",
+        },
+        "ch": chal_items,
+        "sc_pending": pending_subs,
+        "sc_reviewed": reviewed_subs,
+        "ev": ev_items,
+        "us": us_items,
+        "pending_users": pending_users,
+        "appeals": appeal_items,
+        "teams": team_items,
+        "board": [
+            {
+                "rank": r.get("rank"),
+                "name": r.get("name"),
+                "score": r.get("score"),
+                "solves_count": r.get("solves_count"),
+            }
+            for r in live_board[:25]
+        ],
+        "sl": sub_items,
+        "al": al_items,
+        "logins": login_items,
+        "threats": threat_items,
+        "stats": {
+            "ch_total": len(chal_items),
+            "ch_hidden": sum(1 for c in chal_items if c["hid"]),
+            "us_total": len(us_items),
+            "us_pending": len(pending_users),
+            "us_suspended": sum(1 for u in us_items if u["sus"]),
+            "appeals_pending": len(appeal_items),
+            "sc_pending": len(pending_subs),
+            "sl_wrong": sum(1 for s in sub_items if not s["r"]),
+            "threats_open": sum(1 for th in threat_items if not th["resolved"]),
+        },
+    }
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_dashboard_page(
+    request: Request,
+    admin: User = Depends(require_admin_page),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    state = _build_admin_state(db, config, admin)
+    initial_state_json = json.dumps(state, default=str).replace("</", "<\\/")
     csrf_token = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
         request=request,
@@ -207,25 +434,46 @@ def admin_dashboard_page(
             "title": "Admin Command Center",
             "current_user": admin,
             "config": config,
-            "challenges": challenges,
-            "users": users,
-            "pending_users": pending_users,
-            "pending_appeals": pending_appeals,
-            "teams": teams,
-            "submissions": submissions,
-            "live_board": live_board,
-            "notifications_list": notifications_list,
-            "login_logs": login_logs,
-            "last_login_map": last_login_map,
-            "upcoming_events": upcoming_events,
-            "pending_chal_subs": pending_chal_subs,
-            "reviewed_chal_subs": reviewed_chal_subs,
+            "initial_state_json": initial_state_json,
+            "pending_users_count": state["stats"]["us_pending"],
             "max_upload_mb": settings.MAX_UPLOAD_SIZE_MB,
             "csrf_token": csrf_token,
         },
     )
     attach_csrf_cookie(response, csrf_token)
     return response
+
+
+@router.get("/api/admin/state")
+def api_admin_state(
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    return _build_admin_state(db, config, admin)
+
+
+@router.post("/api/admin/challenges/bulk-action")
+async def api_admin_challenges_bulk_action(
+    payload: ChallengeBulkActionPayload,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    if payload.action not in ("hide", "unhide", "delete"):
+        raise HTTPException(status_code=400, detail="action must be hide, unhide, or delete.")
+    items = db.query(Challenge).filter(Challenge.id.in_(payload.ids)).all()
+    if payload.action == "delete":
+        for ch in items:
+            for cf in ch.files:
+                delete_stored_file(cf.filename)
+            db.delete(ch)
+    else:
+        hid = payload.action == "hide"
+        for ch in items:
+            ch.is_hidden = hid
+    db.commit()
+    return {"ok": True, "affected": len(items), "action": payload.action}
 
 
 @router.get("/api/admin/challenges/{challenge_id}")
@@ -760,9 +1008,20 @@ async def api_admin_reset_password(
     u = db.query(User).filter(User.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
+    if len(payload.new_password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 bytes.")
     u.password_hash = hash_password(payload.new_password)
+    u.must_change_password = True
+    create_event(
+        db,
+        kind="notification",
+        severity="white",
+        title="Password Reset by Admin",
+        message="An administrator issued a temporary password reset for your account. Please set your own password on your Profile page.",
+        target_user_id=u.id,
+    )
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "must_change_password": True}
 
 
 
@@ -951,6 +1210,99 @@ def export_scoreboard_csv(
         media_type="text/csv",
         headers={
             "Content-Disposition": 'attachment; filename="blackhatters_scoreboard.csv"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/admin/export/submissions.csv")
+def export_submissions_csv(
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+):
+    """Export recent flag submissions audit log as CSV."""
+    subs = db.query(Submission).order_by(Submission.submitted_at.desc()).limit(1000).all()
+    users_map = {u.id: u.username for u in db.query(User.id, User.username).all()}
+    chals_map = {c.id: c.title for c in db.query(Challenge.id, Challenge.title).all()}
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Time_UTC", "User", "Challenge", "Submitted_Flag", "Result", "IP"])
+    for s in subs:
+        writer.writerow([
+            sanitize_csv_cell(s.submitted_at.strftime("%Y-%m-%d %H:%M:%S")),
+            sanitize_csv_cell(users_map.get(s.user_id, f"User #{s.user_id}")),
+            sanitize_csv_cell(chals_map.get(s.challenge_id, f"Challenge #{s.challenge_id}")),
+            sanitize_csv_cell(s.submitted_flag),
+            sanitize_csv_cell("CORRECT" if s.is_correct else "WRONG"),
+            sanitize_csv_cell(s.ip_address or ""),
+        ])
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="blackhatters_submissions.csv"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/admin/export/backup.json")
+def export_json_backup(
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    """Downloadable structured JSON snapshot of platform data (excludes password hashes)."""
+    snapshot = {
+        "exported_at_utc": utcnow().isoformat() + "Z",
+        "config": {
+            "title": config.title,
+            "user_mode": config.user_mode,
+            "is_paused": config.is_paused,
+            "is_frozen": config.is_frozen,
+            "start_time": config.start_time.isoformat() if config.start_time else None,
+            "end_time": config.end_time.isoformat() if config.end_time else None,
+            "ctf_rules": config.ctf_rules,
+        },
+        "challenges": [
+            {
+                "id": c.id,
+                "title": c.title,
+                "category": c.category,
+                "points": c.points,
+                "description": c.description,
+                "flag": c.flag,
+                "flag_type": c.flag_type,
+                "is_hidden": c.is_hidden,
+                "expires_at": c.expires_at.isoformat() if c.expires_at else None,
+                "hints": [{"content": h.content, "cost": h.cost, "order": h.order} for h in c.hints],
+                "files": [cf.original_filename for cf in c.files],
+            }
+            for c in db.query(Challenge).order_by(Challenge.id.asc()).all()
+        ],
+        "users": [
+            {
+                "id": u.id,
+                "username": u.username,
+                "email": u.email,
+                "role": u.role,
+                "is_verified": u.is_verified,
+                "is_banned": u.is_banned,
+                "team_id": u.team_id,
+            }
+            for u in db.query(User).order_by(User.id.asc()).all()
+        ],
+        "solves_count": db.query(Solve).count(),
+        "submissions_count": db.query(Submission).count(),
+    }
+    raw = json.dumps(snapshot, indent=2)
+    fname = f"blackhatters_snapshot_{utcnow().strftime('%Y%m%d_%H%M')}.json"
+    return StreamingResponse(
+        iter([raw]),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
             "X-Content-Type-Options": "nosniff",
         },
     )

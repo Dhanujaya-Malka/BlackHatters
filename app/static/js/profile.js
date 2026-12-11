@@ -98,4 +98,59 @@
       }
     });
   }
+
+  const pwForm = document.getElementById("pw-change-form");
+  const pwMsg = document.getElementById("pw-msg");
+  if (pwForm) {
+    pwForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const mustChange = pwForm.getAttribute("data-must-change") === "1";
+      const curPw = document.getElementById("pw-current")?.value || "";
+      const newPw = document.getElementById("pw-new")?.value || "";
+      const confPw = document.getElementById("pw-confirm")?.value || "";
+      if (newPw.length < 6) {
+        if (pwMsg) {
+          pwMsg.textContent = "New password must be at least 6 characters.";
+          pwMsg.className = "msg err";
+        }
+        return;
+      }
+      if (newPw !== confPw) {
+        if (pwMsg) {
+          pwMsg.textContent = "Passwords do not match.";
+          pwMsg.className = "msg err";
+        }
+        return;
+      }
+      try {
+        const res = await BH.apiFetch("/api/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: curPw,
+            new_password: newPw,
+            confirm_password: confPw,
+          }),
+        });
+        if (pwMsg) {
+          pwMsg.textContent = "Password updated! You can now use your new password.";
+          pwMsg.className = "msg ok";
+        }
+        pwForm.reset();
+        setTimeout(() => {
+          if (mustChange) {
+            window.location.href = res.redirect || "/challenges";
+          } else if (BH.navigate) {
+            BH.navigate(window.location.pathname, false);
+          } else {
+            window.location.reload();
+          }
+        }, 700);
+      } catch (err) {
+        if (pwMsg) {
+          pwMsg.textContent = err.message;
+          pwMsg.className = "msg err";
+        }
+      }
+    });
+  }
 })(window.BH);

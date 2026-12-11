@@ -200,10 +200,46 @@ async def api_login(
     if jti:
         register_session_on_login(db, user, jti, ip, ua)
     csrf_token = get_or_create_csrf_token(request)
-    resp = JSONResponse({"ok": True, "username": user.username, "role": user.role, "redirect": "/challenges"})
+    must_change = bool(getattr(user, "must_change_password", False))
+    dest = "/profile?reset=1#password-panel" if must_change else "/challenges"
+    resp = JSONResponse({
+        "ok": True,
+        "username": user.username,
+        "role": user.role,
+        "must_change_password": must_change,
+        "redirect": dest,
+    })
     set_session_cookie(resp, token)
     attach_csrf_cookie(resp, csrf_token)
     return resp
+
+
+class ChangePasswordPayload(BaseModel):
+    current_password: str = Field(default="", max_length=72)
+    new_password: str = Field(..., min_length=6, max_length=72)
+    confirm_password: str = Field(..., min_length=6, max_length=72)
+
+
+@router.post("/api/auth/change-password")
+async def api_change_password(
+    payload: ChangePasswordPayload,
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    """Allow an operator to set their own new password (verifies current password unless admin-reset pending)."""
+    must_change = bool(getattr(user, "must_change_password", False))
+    if not must_change:
+        if not payload.current_password or not verify_password(payload.current_password, user.password_hash):
+            raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=400, detail="New passwords do not match.")
+    if len(payload.new_password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=400, detail="Password must be at most 72 bytes.")
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    db.commit()
+    return {"ok": True, "redirect": "/challenges"}
 
 
 @router.post("/api/auth/register")

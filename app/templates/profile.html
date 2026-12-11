@@ -93,6 +93,41 @@
     </div>
   {% endif %}
 
+  <div class="panel" id="password-panel" style="margin-bottom: 28px; {% if current_user.must_change_password %}border-color: var(--red);{% endif %}">
+    <div class="section-tag" style="{% if current_user.must_change_password %}color: var(--red);{% endif %}">
+      {% if current_user.must_change_password %}
+        PASSWORD RESET REQUIRED // SET YOUR NEW PASSWORD
+      {% else %}
+        ACCOUNT SECURITY // CHANGE PASSWORD
+      {% endif %}
+    </div>
+    {% if current_user.must_change_password %}
+      <div class="msg err" style="display:block; margin-bottom:14px;">
+        An administrator reset your password. Please set your own new password below before entering the Challenge Arena.
+      </div>
+    {% endif %}
+    <form id="pw-change-form" data-must-change="{{ '1' if current_user.must_change_password else '0' }}" autocomplete="off" style="max-width: 520px;">
+      {% if not current_user.must_change_password %}
+        <label class="form-label" for="pw-current">Current Password</label>
+        <input class="cyber-input" id="pw-current" type="password" maxlength="72" placeholder="Current password" required />
+      {% endif %}
+      <div class="admin-grid-2" style="gap: 14px; margin-top: 8px;">
+        <div>
+          <label class="form-label" for="pw-new">New Password (min 6 chars)</label>
+          <input class="cyber-input" id="pw-new" type="password" minlength="6" maxlength="72" placeholder="Enter your desired password" required />
+        </div>
+        <div>
+          <label class="form-label" for="pw-confirm">Confirm New Password</label>
+          <input class="cyber-input" id="pw-confirm" type="password" minlength="6" maxlength="72" placeholder="Repeat new password" required />
+        </div>
+      </div>
+      <div class="form-row">
+        <button class="btn btn-primary btn-sm" type="submit" id="pw-save-btn">Save New Password</button>
+      </div>
+      <div class="msg" id="pw-msg"></div>
+    </form>
+  </div>
+
   <div class="panel">
     <div class="section-tag" style="margin-bottom: 16px;">SOLVED TARGETS</div>
     <div class="board-wrap">
@@ -130,5 +165,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/profile.js?v=20261130d"></script>
+<script src="/static/js/profile.js?v=20261211a"></script>
 {% endblock %}

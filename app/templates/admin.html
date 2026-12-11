@@ -1,955 +1,161 @@
-{% extends "base.html" %}
-
-{% block page_id %}admin{% endblock %}
-{% block title %}Admin Command Center{% endblock %}
-
-{% block content %}
-<div class="arena-shell" id="admin-root">
-  <div class="arena-header">
-    <div>
-      <h1>COMMAND<br />CENTER.</h1>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token | default('') }}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22none%22%3E%3Cpolygon%20points%3D%2232%2C3%2058%2C18%2058%2C46%2032%2C61%206%2C46%206%2C18%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%20fill%3D%22%23050507%22/%3E%3Cpath%20d%3D%22M22%2035L24%2024Q27%2017%2032%2020Q37%2017%2040%2024L42%2035Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M12%2038Q32%2047%2052%2038Q52%2033%2042%2034.5L22%2034.5Q12%2033%2012%2038Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M22.4%2031H41.6L42%2034.5H22Z%22%20fill%3D%22%23050507%22/%3E%3C/svg%3E" />
+<title>Admin Command Center | Black Hatters</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#000;--line:#222228;--hov:#0c0c10;--text:#f4f4f6;--mute:#8b8b97;
+  --ok:#2fe58a;--crit:#ff4d5e;--warn:#ffb347;--info:#6f7dff;
+  --sans:'Inter Tight','Segoe UI',system-ui,-apple-system,BlinkMacSystemFont,sans-serif;
+  --mono:'JetBrains Mono','Cascadia Code','Fira Code',Consolas,monospace;
+  box-sizing:border-box;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px}
+body{background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:96px 96px;background-position:-1px -1px}
+a{color:inherit;text-decoration:none}
+button,input,select,textarea{font:inherit;color:var(--text)}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+.sb{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);padding:20px 14px;background:#000;display:flex;flex-direction:column}
+.bz{display:flex;align-items:center;gap:10px;padding:0 8px 8px}
+.logo{width:32px;height:32px;border-radius:50%;border:1.5px solid var(--text);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.brand{font-weight:600;letter-spacing:.12em;font-size:14px}.brand span{font-weight:400;color:var(--mute)}
+.nv h6{font-size:12px;color:var(--mute);font-weight:400;margin:18px 12px 6px}
+.nv button{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;border-radius:10px;padding:9px 12px;font-size:14px;color:var(--mute);text-align:left}
+.nv button:hover{background:var(--hov);color:var(--text)}
+.nv button.on{background:var(--text);color:#0a0a0d;font-weight:600}
+.nv em{font-style:normal;font-size:12px;font-family:var(--mono);opacity:.75}
+.nv .bad{background:var(--crit);color:#fff;border-radius:999px;padding:1px 7px;font-size:11px;font-style:normal}
+.me{margin-top:auto;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;display:flex;align-items:center;gap:10px}
+.me i{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.me button{margin-left:auto;background:none;border:1px solid var(--crit);color:var(--crit);border-radius:8px;padding:4px 10px;font-size:12px}
+main{padding:0 30px 70px;min-width:0}
+.top{display:flex;align-items:center;gap:10px;padding:18px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;font-family:var(--mono);font-size:12px;color:var(--mute)}
+.top .sp{flex:1}
+.toplinks{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.toplinks a{color:var(--mute);transition:color .15s}
+.toplinks a:hover{color:var(--text)}
+.pill{border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.pill.on{border-color:var(--ok);color:var(--ok)}
+.pill.warn{border-color:var(--warn);color:var(--warn)}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:30px 0 22px}
+.hd h1{margin:0;font-size:clamp(30px,4.5vw,48px);letter-spacing:-.04em;line-height:1;font-weight:800}
+.hd p{margin:8px 0 0;color:var(--mute);font-size:14px;max-width:600px;line-height:1.5}
+.b{background:none;border:1px solid var(--line);border-radius:9px;padding:7px 13px;font-size:13px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.b:hover{border-color:#4a4a55}
+.b.p{background:var(--text);color:#0a0a0d;border-color:var(--text);font-weight:600}
+.b.d{border-color:#5a2028;color:var(--crit)}.b.d:hover{border-color:var(--crit)}
+.b.ok{border-color:#1f5e3e;color:var(--ok)}.b.ok:hover{border-color:var(--ok)}
+.b.s{padding:5px 10px;font-size:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.card{border:1px solid var(--line);border-radius:16px;background:#000;padding:20px}
+.card h3{margin:0 0 14px;font-size:17px;letter-spacing:-.01em}
+.card h3 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:8px}
+.st b{display:block;font-size:38px;letter-spacing:-.04em;line-height:1;margin-bottom:6px}.st span{color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;align-items:start}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.li{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.li:last-child{border:0}.li .t{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--mute);white-space:nowrap}
+.tool{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.tool input,.tool select{width:auto}
+input[type=text],input[type=number],input[type=password],input[type=datetime-local],input[type=file],select,textarea{width:100%;background:#000;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+textarea{min-height:95px;resize:vertical;line-height:1.5}
+input:focus,select:focus,textarea:focus{border-color:#4a4a55}
+.tool input[type=text]{min-width:240px}
+.tw{border:1px solid var(--line);border-radius:16px;overflow:auto;background:#000}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th{text-align:left;font-weight:400;font-size:12px;color:var(--mute);padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
+tr:last-child td{border:0}tbody tr:hover td{background:var(--hov)}
+td.m{font-family:var(--mono);font-size:12px;color:var(--mute)}
+td.n{color:var(--ok);font-family:var(--mono)}
+td.ac{white-space:nowrap;text-align:right}td.ac .b{margin-left:6px}
+.tg{display:inline-block;font-family:var(--mono);font-size:11px;border:1px solid var(--c,#4a4a55);color:var(--c,var(--mute));border-radius:6px;padding:2px 8px;white-space:nowrap}
+.tg.ok{--c:var(--ok)}.tg.crit{--c:var(--crit)}.tg.warn{--c:var(--warn)}.tg.info{--c:var(--info)}
+.ch{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--mute);margin:2px 4px 2px 0}
+.ft{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:var(--mute);font-size:13px}
+.bulk{display:flex;gap:10px;align-items:center;border:1px solid var(--text);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px;flex-wrap:wrap}
+.empty{padding:44px 20px;text-align:center;color:var(--mute);line-height:1.6}
+.fl{display:grid;gap:14px}.fl.c2{grid-template-columns:1fr 1fr}
+.fl label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+.chk{display:flex;gap:10px;align-items:center;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:#2fe58a}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border:0}.sw b{font-weight:600;display:block;font-size:15px}.sw span{color:var(--mute);font-size:13px}
+.sw input{appearance:none;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .15s}
+.sw input::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked{background:var(--ok)}.sw input:checked::after{transform:translateX(18px);background:#000}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.78);display:grid;place-items:center;padding:20px;z-index:50;overflow-y:auto}
+.md{background:#000;border:1px solid #33333b;border-radius:18px;width:min(680px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;padding:24px;margin:auto 0}
+.md h3{margin:0 0 16px;font-size:20px}.md .acts{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--text);color:#0a0a0d;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:600;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.toast.err{background:var(--crit);color:#fff}
+.prev{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:6px;border-left:4px solid var(--c,var(--crit))}
+.prev b{display:block;margin-bottom:4px}.prev span{color:var(--mute);font-size:14px}
+.sub-card{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px;background:#040407}
+.hint-row{display:grid;grid-template-columns:1fr 90px auto;gap:8px;align-items:center}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sb{position:static;height:auto;flex-direction:row;overflow-x:auto;padding:12px;gap:6px;border-right:0;border-bottom:1px solid var(--line)}
+  .bz,.nv h6,.me{display:none}
+  .nv{display:flex;gap:6px}
+  .nv button{white-space:nowrap;width:auto;gap:8px}
+  main{padding:0 16px 60px}
+  .grid4{grid-template-columns:repeat(2,1fr)}
+  .two{grid-template-columns:1fr}
+  .fl.c2{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="sr-only">LOGIN ACTIVITY AUDIT · PENDING ACCOUNT VERIFICATIONS ({{ pending_users_count | default(0) }})</div>
+<div class="app" id="admin-root">
+  <aside class="sb">
+    <div class="bz">
+      <a href="/challenges" class="bz" style="padding:0;">
+        <div class="logo">BH</div>
+        <div class="brand">BLACK <span>HATTERS</span></div>
+      </a>
     </div>
-
-    <div class="arena-stats">
-      <div class="stat-chip">CHALLENGES: <strong>{{ challenges | length }}</strong></div>
-      <div class="stat-chip">USERS: <strong>{{ users | length }}</strong></div>
-      <div class="stat-chip">PENDING: <strong style="color: {{ 'var(--red)' if pending_users else 'var(--green)' }};">{{ pending_users | length }}</strong></div>
-      <a href="/admin/export/scoreboard.csv" class="btn btn-secondary btn-sm">Export Scoreboard CSV</a>
+    <div class="nv" id="nv"></div>
+    <div class="me">
+      <i></i>
+      <span id="admin-name">{{ current_user.username }}</span>
+      <button type="button" id="lo">Logout</button>
     </div>
-  </div>
-
-  <!-- Admin Navigation Tabs -->
-  <div class="admin-tabs">
-    <button type="button" class="tab-btn admin-tab-btn active" data-tab="challenges">Challenges &amp; Hints</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="chalsub">Submitted Challenges{% if pending_chal_subs %} ({{ pending_chal_subs | length }} Pending){% endif %}</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="events">Upcoming Events</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="users">Users &amp; Teams{% if pending_users or pending_appeals %} ({{ (pending_users | length) + (pending_appeals | length) }} Pending){% endif %}</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="submissions">Submissions Log</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="broadcast">Alerts &amp; Notifications</button>
-    <button type="button" class="tab-btn admin-tab-btn" data-tab="config">CTF Control &amp; AI</button>
-  </div>
-
-  <!-- TAB 1: CHALLENGES, FILES & HINTS -->
-  <div class="admin-tab-panel active" id="tab-challenges">
-    <div class="admin-grid-2" style="margin-bottom: 28px;">
-      <!-- Create / Edit Challenge -->
-      <div class="panel">
-        <div class="section-tag">// CREATE OR EDIT CHALLENGE</div>
-        <form id="chal-form" autocomplete="off">
-          <input type="hidden" id="c-id" value="" />
-
-          <label class="form-label" for="c-title">Title</label>
-          <input class="cyber-input" id="c-title" maxlength="150" placeholder="e.g. SQLi Login Bypass" required />
-
-          <label class="form-label" for="c-category">Category</label>
-          <select class="cyber-select" id="c-category">
-            <option value="Web">Web</option>
-            <option value="Network">Network</option>
-            <option value="Crypto">Crypto</option>
-            <option value="Forensics">Forensics</option>
-            <option value="Misc">Misc</option>
-          </select>
-
-          <label class="form-label" for="c-desc">Description</label>
-          <textarea class="cyber-textarea" id="c-desc" placeholder="Challenge instructions, target URL, or hints..." required></textarea>
-
-          <div style="margin-top: 14px; display:flex; align-items:center; gap:10px;">
-            <input type="checkbox" id="c-is-dynamic" style="width:auto;" />
-            <label for="c-is-dynamic" style="font-family:var(--font-mono); font-size:0.84rem; color:#e4e4e7;">Enable Dynamic Scoring (decay as solves increase)</label>
-          </div>
-
-          <div id="static-pts-wrap">
-            <label class="form-label" for="c-points">Static Points</label>
-            <input class="cyber-input" id="c-points" type="number" min="0" value="100" />
-          </div>
-
-          <div id="dynamic-fields" class="hidden">
-            <div class="admin-grid-2" style="gap:12px;">
-              <div>
-                <label class="form-label" for="c-init-pts">Initial Points</label>
-                <input class="cyber-input" id="c-init-pts" type="number" min="0" value="500" />
-              </div>
-              <div>
-                <label class="form-label" for="c-min-pts">Minimum Points</label>
-                <input class="cyber-input" id="c-min-pts" type="number" min="0" value="100" />
-              </div>
-            </div>
-            <label class="form-label" for="c-decay">Decay Solves Count</label>
-            <input class="cyber-input" id="c-decay" type="number" min="1" value="10" />
-          </div>
-
-          <label class="form-label" for="c-flag">Flag (Server-Side Only)</label>
-          <input class="cyber-input" id="c-flag" maxlength="255" placeholder="BH{example_flag}" required />
-
-          <label class="form-label" for="c-flag-type">Flag Matching Mode</label>
-          <select class="cyber-select" id="c-flag-type">
-            <option value="static">Static (Exact Match)</option>
-            <option value="case_insensitive">Case-Insensitive</option>
-            <option value="regex">Regex (Full Match)</option>
-          </select>
-
-          <label class="form-label" for="c-expires-at">Expires At (Optional)</label>
-          <div style="display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center;">
-            <input class="cyber-input" id="c-expires-at" type="datetime-local" />
-            <button type="button" class="btn btn-secondary btn-sm" id="c-exp-15d">+15 Days</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="c-exp-clear">Clear</button>
-          </div>
-
-          <div style="margin-top: 14px; display:flex; gap:18px; flex-wrap:wrap;">
-            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
-              <input type="checkbox" id="c-hidden" style="width:auto;" /> Hidden
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
-              <input type="checkbox" id="c-ai" checked style="width:auto;" /> Enable AI Hint Assistant
-            </label>
-          </div>
-
-          <div class="modal-section" style="margin-top:14px; padding-top:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-              <span class="form-label" style="margin:0;">Hints (Optional — add right here)</span>
-              <button type="button" class="btn btn-secondary btn-sm" id="c-add-hint-btn">+ Add Hint</button>
-            </div>
-            <div id="c-hints-list" style="display:grid; gap:8px;"></div>
-          </div>
-
-          <div class="form-row">
-            <button class="btn btn-primary btn-sm" type="submit" id="c-submit-btn">Create Challenge</button>
-            <button class="btn btn-secondary btn-sm hidden" type="button" id="c-reset-btn">Cancel Edit</button>
-          </div>
-          <div class="msg" id="chal-msg"></div>
-        </form>
-      </div>
-
-      <!-- Files & Hints Column -->
-      <div style="display:grid; gap:24px;">
-        <div class="panel">
-          <div class="section-tag">// ATTACH CHALLENGE FILE</div>
-          <form id="upload-form" autocomplete="off">
-            <label class="form-label" for="u-chal-id">Select Challenge</label>
-            <select class="cyber-select" id="u-chal-id" required>
-              {% for ch in challenges %}
-                <option value="{{ ch.id }}">[{{ ch.category }}] {{ ch.title }}</option>
-              {% endfor %}
-            </select>
-            <label class="form-label" for="u-file">File (Max {{ max_upload_mb | default(25) }} MB)</label>
-            <input class="cyber-input" id="u-file" type="file" required />
-            <div class="form-row">
-              <button class="btn btn-secondary btn-sm" type="submit">Upload Artifact</button>
-            </div>
-            <div class="msg" id="upload-msg"></div>
-          </form>
-        </div>
-
-        <div class="panel">
-          <div class="section-tag">// ADD CHALLENGE HINT</div>
-          <form id="hint-form" autocomplete="off">
-            <label class="form-label" for="h-chal-id">Select Challenge</label>
-            <select class="cyber-select" id="h-chal-id" required>
-              {% for ch in challenges %}
-                <option value="{{ ch.id }}">[{{ ch.category }}] {{ ch.title }}</option>
-              {% endfor %}
-            </select>
-            <label class="form-label" for="h-content">Hint Content</label>
-            <textarea class="cyber-textarea" id="h-content" style="min-height:68px;" placeholder="Subtle nudge for students..." required></textarea>
-            <div class="admin-grid-2" style="gap:12px;">
-              <div>
-                <label class="form-label" for="h-cost">Point Cost</label>
-                <input class="cyber-input" id="h-cost" type="number" min="0" value="10" />
-              </div>
-              <div>
-                <label class="form-label" for="h-order">Order</label>
-                <input class="cyber-input" id="h-order" type="number" min="1" value="1" />
-              </div>
-            </div>
-            <div class="form-row">
-              <button class="btn btn-secondary btn-sm" type="submit">Add Hint</button>
-            </div>
-            <div class="msg" id="hint-msg"></div>
-          </form>
-        </div>
-
-        <div class="panel">
-          <div class="section-tag">BULK IMPORT CHALLENGES (JSON / CSV)</div>
-          <form id="bulk-import-form" autocomplete="off">
-            <label class="form-label" for="bulk-file">Upload JSON or CSV File</label>
-            <input class="cyber-input" id="bulk-file" type="file" accept=".json,.csv" required />
-            <p style="color:var(--dim); font-size:0.78rem; margin-top:6px;">
-              Import multiple challenges with optional hints in one upload.
-            </p>
-            <div class="form-row">
-              <button class="btn btn-primary btn-sm" type="submit">Import Challenges</button>
-              <button class="btn btn-secondary btn-sm" type="button" id="bulk-sample-btn">Download Sample JSON</button>
-            </div>
-            <div class="msg" id="bulk-msg"></div>
-          </form>
-        </div>
-      </div>
+  </aside>
+  <main>
+    <div class="top">
+      <span class="pill on">Admin mode on</span>
+      <span class="pill" id="cs">CTF: live</span>
+      <span class="sp"></span>
+      <nav class="toplinks">
+        <a href="/challenges">Challenges</a>
+        <span>·</span>
+        <a href="/scoreboard">Scoreboard</a>
+        <span>·</span>
+        <a href="/alerts">Alerts</a>
+        <span>·</span>
+        <a href="/threats">Threats</a>
+        <span>·</span>
+        <a href="/profile">Profile</a>
+      </nav>
     </div>
-
-    <!-- Challenges Table -->
-    <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-        <div class="section-tag" style="margin-bottom: 0;">// ALL CHALLENGES</div>
-        <input class="cyber-input" id="chal-search" style="max-width:280px;" placeholder="Filter challenges by title or category..." />
-      </div>
-      <div class="board-wrap">
-        <table class="board">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>TITLE</th>
-              <th>CAT</th>
-              <th>POINTS</th>
-              <th>MODE</th>
-              <th>EXPIRES</th>
-              <th>STATUS</th>
-              <th>ARTIFACTS &amp; HINTS</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="chal-tbody">
-            {% for ch in challenges %}
-              <tr>
-                <td>#{{ ch.id }}</td>
-                <td>{{ ch.title }}</td>
-                <td>{{ ch.category }}</td>
-                <td style="color:var(--green);">{{ ch.points }}{% if ch.is_dynamic %} (dyn){% endif %}</td>
-                <td style="color:var(--dim);">{{ ch.flag_type }}</td>
-                <td style="color:var(--dim); font-size:0.74rem; white-space:nowrap;">
-                  {{ ch.expires_at.strftime('%Y-%m-%d %H:%M UTC') if ch.expires_at else 'Never' }}
-                </td>
-                <td>
-                  {% if ch.is_hidden %}
-                    <span class="status-badge status-err">HIDDEN</span>
-                  {% else %}
-                    <span class="status-badge status-ok">VISIBLE</span>
-                  {% endif %}
-                </td>
-                <td style="font-size:0.76rem;">
-                  {% for f in ch.files %}
-                    <div>
-                      {{ f.original_filename }}
-                      <button type="button" class="term-pill" data-del-file="{{ f.id }}">x</button>
-                    </div>
-                  {% endfor %}
-                  {% for h in ch.hints %}
-                    <div style="color:var(--muted);">
-                      Hint ({{ h.cost }} pts)
-                      <button type="button" class="term-pill" data-del-hint="{{ h.id }}">x</button>
-                    </div>
-                  {% endfor %}
-                </td>
-                <td>
-                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-secondary btn-sm" data-edit-chal="{{ ch.id }}">Edit</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-toggle-hide="{{ ch.id }}">{{ 'Unhide' if ch.is_hidden else 'Hide' }}</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-del-chal="{{ ch.id }}">Del</button>
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 2: USERS & TEAMS -->
-  <div class="admin-tab-panel" id="tab-users">
-    {% if pending_appeals %}
-      <div class="panel" style="margin-bottom: 24px; border-color: rgba(255, 77, 94, 0.45);">
-        <div class="section-tag" style="color: var(--red); margin-bottom: 14px;">
-          SUSPENSION APPEALS — ADMIN ONLY ({{ pending_appeals | length }})
-        </div>
-        <div class="board-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th>OPERATOR</th>
-                <th>EMAIL</th>
-                <th>APPEAL MESSAGE</th>
-                <th>SUBMITTED (UTC)</th>
-                <th>ACTION</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for ap in pending_appeals %}
-                <tr>
-                  <td><strong>{{ ap.username }}</strong></td>
-                  <td style="color:var(--dim);">{{ ap.email }}</td>
-                  <td style="color:var(--muted); max-width:360px; white-space:pre-wrap;">{{ ap.message }}</td>
-                  <td style="color:var(--dim); font-size:0.75rem;">{{ ap.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                  <td>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-primary btn-sm" data-approve-appeal="{{ ap.id }}">Approve &amp; Unsuspend</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-dismiss-appeal="{{ ap.id }}">Dismiss</button>
-                    </div>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    {% endif %}
-
-    <div class="panel" style="margin-bottom: 24px;">
-      <div class="section-tag" style="color: {{ 'var(--red)' if pending_users else 'var(--green)' }}; margin-bottom: 14px;">
-        // PENDING ACCOUNT VERIFICATIONS ({{ pending_users | length }})
-      </div>
-      {% if pending_users %}
-        <div class="board-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>CALLSIGN</th>
-                <th>EMAIL</th>
-                <th>TEAM</th>
-                <th>REGISTERED (UTC)</th>
-                <th>ACTION</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for pu in pending_users %}
-                <tr>
-                  <td>#{{ pu.id }}</td>
-                  <td><strong>{{ pu.username }}</strong></td>
-                  <td style="color:var(--dim);">{{ pu.email }}</td>
-                  <td style="color:var(--muted);">{{ pu.team.name if pu.team else '—' }}</td>
-                  <td style="color:var(--dim); font-size:0.75rem;">{{ pu.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-                  <td>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-primary btn-sm" data-verify-user="{{ pu.id }}">Verify &amp; Approve</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-del-user="{{ pu.id }}">Reject</button>
-                    </div>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% else %}
-        <p style="color:var(--muted); font-size:0.86rem;">No registrations awaiting verification.</p>
-      {% endif %}
-    </div>
-
-    <div class="panel" style="margin-bottom: 24px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-        <div class="section-tag" style="margin-bottom: 0;">// REGISTERED USERS</div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <input class="cyber-input" id="ext-exp-days" type="number" min="1" max="365" value="5" style="width:90px;" title="Days to extend expired challenges" />
-          <button type="button" class="btn btn-secondary btn-sm" id="ext-exp-btn">+ Days to Expired (Selected Users)</button>
-          <button type="button" class="btn btn-danger btn-sm" id="ext-reset-btn">Reset Days (Selected Users)</button>
-          <input class="cyber-input" id="user-search" style="max-width:240px;" placeholder="Filter users by callsign or email..." />
-        </div>
-      </div>
-      <div class="msg" id="ext-exp-msg" style="margin-bottom: 10px;"></div>
-      <div class="board-wrap">
-        <table class="board">
-          <thead>
-            <tr>
-              <th><input type="checkbox" id="ext-user-all" title="Select all" style="width:auto;" /></th>
-              <th>ID</th>
-              <th>CALLSIGN</th>
-              <th>EMAIL</th>
-              <th>ROLE</th>
-              <th>TEAM</th>
-              <th>LAST LOGIN / IP</th>
-              <th>STATUS</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="user-tbody">
-            {% for u in users %}
-              {% set last_lg = last_login_map.get(u.id) %}
-              <tr>
-                <td><input type="checkbox" class="ext-user-cb" value="{{ u.id }}" style="width:auto;" /></td>
-                <td>#{{ u.id }}</td>
-                <td>{{ u.username }}</td>
-                <td style="color:var(--dim);">{{ u.email }}</td>
-                <td>
-                  <span class="status-badge {{ 'status-white' if u.role == 'admin' else 'status-ok' }}">{{ u.role | upper }}</span>
-                </td>
-                <td style="color:var(--muted);">{{ u.team.name if u.team else '—' }}</td>
-                <td style="color:var(--dim); font-size:0.75rem;">
-                  {% if last_lg %}
-                    {{ last_lg.created_at.strftime('%m-%d %H:%M') }} // {{ last_lg.ip_address or '—' }}
-                  {% else %}
-                    Never
-                  {% endif %}
-                </td>
-                <td>
-                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <span class="status-badge {{ 'status-ok' if u.is_verified else 'status-err' }}">{{ 'VERIFIED' if u.is_verified else 'PENDING' }}</span>
-                    {% if u.is_banned %}
-                      <span class="status-badge status-err">SUSPENDED</span>
-                    {% endif %}
-                  </div>
-                </td>
-                <td>
-                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    {% if not u.is_verified %}
-                      <button type="button" class="btn btn-primary btn-sm" data-verify-user="{{ u.id }}">Verify</button>
-                    {% elif u.id != current_user.id %}
-                      <button type="button" class="btn btn-secondary btn-sm" data-unverify-user="{{ u.id }}">Unverify</button>
-                    {% endif %}
-                    <button type="button" class="btn btn-secondary btn-sm" data-role-user="{{ u.id }}">{{ 'Demote' if u.role == 'admin' else 'Make Admin' }}</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-reset-pw="{{ u.id }}">Reset PW</button>
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      data-ban-user="{{ u.id }}"
-                      data-ban-state="{{ '1' if u.is_banned else '0' }}"
-                      data-ban-name="{{ u.username }}"
-                    >{{ 'Unsuspend' if u.is_banned else 'Suspend' }}</button>
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel" style="margin-bottom: 24px;">
-      <div class="section-tag" style="margin-bottom: 14px;">// LOGIN ACTIVITY AUDIT (LAST 150)</div>
-      <div class="board-wrap">
-        <table class="board">
-          <thead>
-            <tr>
-              <th>TIME (UTC)</th>
-              <th>IDENTIFIER</th>
-              <th>STATUS</th>
-              <th>IP ADDRESS</th>
-              <th>USER AGENT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for lg in login_logs %}
-              <tr>
-                <td style="color:var(--dim); font-size:0.78rem;">{{ lg.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-                <td>{{ lg.identifier }}</td>
-                <td>
-                  {% if lg.success %}
-                    <span class="status-badge status-ok">SUCCESS</span>
-                  {% else %}
-                    <span class="status-badge status-err">FAILED</span>
-                  {% endif %}
-                </td>
-                <td style="color:var(--muted);">{{ lg.ip_address or '—' }}</td>
-                <td style="color:var(--dim); font-size:0.74rem; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ lg.user_agent or '—' }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    {% if teams %}
-    <div class="panel">
-      <div class="section-tag" style="margin-bottom: 14px;">// TEAMS</div>
-      <div class="board-wrap">
-        <table class="board">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>TEAM NAME</th>
-              <th>INVITE CODE</th>
-              <th>MEMBERS</th>
-              <th>STATUS</th>
-              <th>ACTION</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for t in teams %}
-              <tr>
-                <td>#{{ t.id }}</td>
-                <td>{{ t.name }}</td>
-                <td style="color:var(--green);">{{ t.invite_code }}</td>
-                <td>{{ t.members | length }}</td>
-                <td>
-                  <span class="status-badge {{ 'status-err' if t.is_banned else 'status-ok' }}">{{ 'BANNED' if t.is_banned else 'ACTIVE' }}</span>
-                </td>
-                <td>
-                  <button type="button" class="btn btn-danger btn-sm" data-ban-team="{{ t.id }}">{{ 'Unban' if t.is_banned else 'Ban' }}</button>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-    {% endif %}
-  </div>
-
-  <!-- TAB 3: SUBMISSIONS LOG -->
-  <div class="admin-tab-panel" id="tab-submissions">
-    <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-        <div class="section-tag" style="margin-bottom:0;">// RECENT SUBMISSIONS AUDIT (LAST 150)</div>
-        <input class="cyber-input" id="sub-search" style="max-width:300px;" placeholder="Filter by user, challenge, flag, IP..." />
-      </div>
-      <div class="board-wrap">
-        <table class="board">
-          <thead>
-            <tr>
-              <th>TIME (UTC)</th>
-              <th>USER</th>
-              <th>CHALLENGE</th>
-              <th>SUBMITTED FLAG</th>
-              <th>RESULT</th>
-              <th>IP</th>
-            </tr>
-          </thead>
-          <tbody id="sub-tbody">
-            {% for s in submissions %}
-              <tr>
-                <td style="color:var(--dim); font-size:0.78rem;">{{ s.submitted_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-                <td>{{ s.user.username }}</td>
-                <td>{{ s.challenge.title }}</td>
-                <td style="color:#e4e4e7;">{{ s.submitted_flag }}</td>
-                <td>
-                  {% if s.is_correct %}
-                    <span class="status-badge status-ok">CORRECT</span>
-                  {% else %}
-                    <span class="status-badge status-err">WRONG</span>
-                  {% endif %}
-                </td>
-                <td style="color:var(--dim);">{{ s.ip_address or '—' }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 4: BROADCAST ALERTS & NOTIFICATIONS -->
-  <div class="admin-tab-panel" id="tab-broadcast">
-    <div class="admin-grid-2">
-      <div class="panel">
-        <div class="section-tag">// BROADCAST ALERT OR NOTIFICATION</div>
-        <form id="broadcast-form" autocomplete="off">
-          <div class="admin-grid-2" style="gap:12px;">
-            <div>
-              <label class="form-label" for="b-kind">Channel</label>
-              <select class="cyber-select" id="b-kind">
-                <option value="alert">Alert (High Priority)</option>
-                <option value="notification">Notification (Announcement)</option>
-              </select>
-            </div>
-            <div>
-              <label class="form-label" for="b-severity">Color Severity</label>
-              <select class="cyber-select" id="b-severity">
-                <option value="red">Red (Critical / Warning)</option>
-                <option value="green">Green (Success / Live)</option>
-                <option value="white">White (Standard Intel)</option>
-              </select>
-            </div>
-          </div>
-
-          <label class="form-label" for="b-target">Target Operator (Optional)</label>
-          <select class="cyber-select" id="b-target">
-            <option value="">All Operators (Broadcast)</option>
-            {% for u in users %}
-              <option value="{{ u.id }}">{{ u.username }} ({{ u.role }})</option>
-            {% endfor %}
-          </select>
-
-          <label class="form-label" for="b-title">Title</label>
-          <input class="cyber-input" id="b-title" maxlength="150" placeholder="e.g. New Web Challenge Unlocked" required />
-
-          <label class="form-label" for="b-message">Message</label>
-          <textarea class="cyber-textarea" id="b-message" placeholder="Details for students..." required></textarea>
-
-          <div class="form-row">
-            <button class="btn btn-primary btn-sm" type="submit">Send Broadcast</button>
-          </div>
-          <div class="msg" id="broadcast-msg"></div>
-        </form>
-      </div>
-
-      <div class="panel">
-        <div class="section-tag" style="margin-bottom: 14px;">// SENT ALERTS &amp; NOTIFICATIONS</div>
-        <div class="board-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th>TYPE</th>
-                <th>TITLE</th>
-                <th>TIME</th>
-                <th>DEL</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for n in notifications_list %}
-                <tr>
-                  <td>
-                    <span class="status-badge {{ 'status-err' if n.severity == 'red' else ('status-ok' if n.severity == 'green' else 'status-white') }}">
-                      {{ n.kind | upper }}
-                    </span>
-                  </td>
-                  <td>{{ n.title }}</td>
-                  <td style="color:var(--dim); font-size:0.74rem;">{{ n.created_at.strftime('%m-%d %H:%M') }}</td>
-                  <td>
-                    <button type="button" class="btn btn-danger btn-sm" data-del-notif="{{ n.id }}">Del</button>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 5: CTF CONTROL & AI ASSISTANT -->
-  <div class="admin-tab-panel" id="tab-config">
-    <div class="panel" style="max-width: 720px;">
-      <div class="section-tag">// COMPETITION STATE &amp; AI SETTINGS</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px;">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-start-now">Start CTF Now</button>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-stop-now">End CTF Now</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-clear-timer">Clear Timers</button>
-      </div>
-
-      <form id="config-form" autocomplete="off">
-        <label class="form-label" for="cfg-title">Platform Title</label>
-        <input class="cyber-input" id="cfg-title" value="{{ config.title }}" required />
-
-        <label class="form-label" for="cfg-mode">Competition Mode</label>
-        <select class="cyber-select" id="cfg-mode">
-          <option value="users" {{ 'selected' if config.user_mode == 'users' else '' }}>Individual Users</option>
-          <option value="teams" {{ 'selected' if config.user_mode == 'teams' else '' }}>Teams</option>
-        </select>
-
-        <div class="admin-grid-2" style="gap:14px;">
-          <div>
-            <label class="form-label" for="cfg-start">Start Time (UTC ISO, optional)</label>
-            <input class="cyber-input" id="cfg-start" value="{{ config.start_time.isoformat() if config.start_time else '' }}" placeholder="2026-11-29T10:00:00" />
-          </div>
-          <div>
-            <label class="form-label" for="cfg-end">End Time (UTC ISO, optional)</label>
-            <input class="cyber-input" id="cfg-end" value="{{ config.end_time.isoformat() if config.end_time else '' }}" placeholder="2026-11-29T18:00:00" />
-          </div>
-        </div>
-
-        <div style="margin-top: 16px; display:flex; gap:20px; flex-wrap:wrap;">
-          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem;">
-            <input type="checkbox" id="cfg-paused" {{ 'checked' if config.is_paused else '' }} style="width:auto;" /> Pause CTF Submissions
-          </label>
-          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem;">
-            <input type="checkbox" id="cfg-frozen" {{ 'checked' if config.is_frozen else '' }} style="width:auto;" /> Freeze Public Scoreboard
-          </label>
-        </div>
-
-        <div class="modal-section">
-          <div class="section-tag" style="color:var(--green);">// OFFICIAL CTF RULES &amp; GUIDELINES</div>
-          <label class="form-label" for="cfg-rules">Rules Shown on Threats &amp; Warnings Page</label>
-          <textarea class="cyber-textarea" id="cfg-rules" rows="6" placeholder="1. One account per operator...">{{ config.ctf_rules or '' }}</textarea>
-        </div>
-
-        <div class="modal-section">
-          <div class="section-tag" style="color:var(--green);">// ANTHROPIC AI HINT ASSISTANT</div>
-          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem; margin-bottom:10px;">
-            <input type="checkbox" id="cfg-ai-enabled" {{ 'checked' if config.ai_hints_enabled else '' }} style="width:auto;" /> Enable AI Hint Assistant Globally
-          </label>
-          <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.84rem; margin-bottom:10px;">
-            <input type="checkbox" id="cfg-require-kali" {{ 'checked' if config.require_kali_for_challenges else '' }} style="width:auto;" /> Require Kali Linux Browser to Open Challenges
-          </label>
-          <div class="admin-grid-2" style="gap:14px;">
-            <div>
-              <label class="form-label" for="cfg-ai-cost">Points Deducted Per Request</label>
-              <input class="cyber-input" id="cfg-ai-cost" type="number" min="0" value="{{ config.ai_hint_cost }}" />
-            </div>
-            <div>
-              <label class="form-label" for="cfg-ai-limit">Max Requests Per User / Challenge</label>
-              <input class="cyber-input" id="cfg-ai-limit" type="number" min="1" value="{{ config.ai_hint_limit_per_user }}" />
-            </div>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <button class="btn btn-primary btn-sm" type="submit">Save Configuration</button>
-        </div>
-        <div class="msg" id="config-msg"></div>
-      </form>
-    </div>
-  </div>
-
-  <!-- TAB: UPCOMING EVENTS MANAGER -->
-  <div class="admin-tab-panel" id="tab-events">
-    <div class="admin-grid-2" style="margin-bottom: 28px;">
-      <div class="panel">
-        <div class="section-tag">CREATE OR EDIT UPCOMING EVENT</div>
-        <form id="event-form" autocomplete="off">
-          <input type="hidden" id="ev-id" value="" />
-
-          <label class="form-label" for="ev-type-preset">Event Type</label>
-          <select class="cyber-select" id="ev-type-preset">
-            <option value="hosted">Hosted by Black Hatters (Our CTF)</option>
-            <option value="external">External / Other Campus CTF (Send Black Hatters Team)</option>
-          </select>
-
-          <label class="form-label" for="ev-title">Event Title</label>
-          <input class="cyber-input" id="ev-title" maxlength="150" placeholder="e.g. Black Hatters CTF 2.0" required />
-
-          <label class="form-label" for="ev-desc">Description</label>
-          <textarea class="cyber-textarea" id="ev-desc" style="min-height:74px;" placeholder="Short event summary..." required></textarea>
-
-          <div class="admin-grid-2" style="gap:12px;">
-            <div>
-              <label class="form-label" for="ev-badge">Badge Label</label>
-              <input class="cyber-input" id="ev-badge" maxlength="100" value="Hosted by Black Hatters" />
-            </div>
-            <div>
-              <label class="form-label" for="ev-date-label">Display Date Line</label>
-              <input class="cyber-input" id="ev-date-label" maxlength="100" value="Dec 20, 2026 · 19:00 UTC" />
-            </div>
-          </div>
-
-          <div class="admin-grid-2" style="gap:12px;">
-            <div>
-              <label class="form-label" for="ev-countdown">Countdown Target (ISO)</label>
-              <input class="cyber-input" id="ev-countdown" maxlength="40" value="2026-12-20T19:00:00" placeholder="2026-12-20T19:00:00" />
-            </div>
-            <div>
-              <label class="form-label" for="ev-total-spots">Total Spots</label>
-              <input class="cyber-input" id="ev-total-spots" type="number" min="1" value="60" />
-            </div>
-          </div>
-
-          <div class="modal-section" style="margin-top:10px; padding-top:10px;">
-            <label class="form-label">Team Members (Who is in the team — optional for External CTFs)</label>
-            <div style="display:grid; grid-template-columns:1fr 1fr auto; gap:8px; align-items:center;">
-              <select class="cyber-select" id="ev-user-pick">
-                <option value="">-- Pick operator --</option>
-                {% for u in users %}
-                  <option value="{{ u.username }}">{{ u.username }}</option>
-                {% endfor %}
-              </select>
-              <input class="cyber-input" id="ev-custom-member" placeholder="Or type name (e.g. Castiel)" />
-              <button type="button" class="btn btn-secondary btn-sm" id="ev-add-member-btn">+ Add</button>
-            </div>
-            <div id="ev-member-chips" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;"></div>
-            <input type="hidden" id="ev-team-slots" value="" />
-          </div>
-
-          <div class="admin-grid-2" style="gap:12px; margin-top:8px;">
-            <div>
-              <label class="form-label" for="ev-filled-spots">Filled Spots</label>
-              <input class="cyber-input" id="ev-filled-spots" type="number" min="0" value="0" />
-            </div>
-            <div>
-              <label class="form-label" for="ev-image">Poster Image (PNG, JPG, WEBP, GIF)</label>
-              <input class="cyber-input" id="ev-image" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" />
-            </div>
-          </div>
-
-          <div style="display:flex; gap:18px; margin-top:12px; flex-wrap:wrap;">
-            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
-              <input type="checkbox" id="ev-hosted" checked style="width:auto;" /> Hosted by Black Hatters (Green Badge)
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem;">
-              <input type="checkbox" id="ev-allow-reg" checked style="width:auto;" /> Show Register Button
-            </label>
-            <label class="hidden" id="ev-remove-img-wrap" style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.82rem; color:var(--red);">
-              <input type="checkbox" id="ev-remove-img" style="width:auto;" /> Remove Current Poster
-            </label>
-          </div>
-
-          <div class="form-row">
-            <button class="btn btn-primary btn-sm" type="submit" id="ev-submit-btn">Save Event</button>
-            <button class="btn btn-secondary btn-sm hidden" type="button" id="ev-reset-btn">Cancel Edit</button>
-          </div>
-          <div class="msg" id="event-msg"></div>
-        </form>
-      </div>
-
-      <div class="panel">
-        <div class="section-tag">UPCOMING EVENTS ({{ upcoming_events | length }})</div>
-        <div class="board-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th>POSTER</th>
-                <th>EVENT</th>
-                <th>SPOTS</th>
-                <th>ACTIONS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for ev in upcoming_events %}
-                <tr>
-                  <td>
-                    {% if ev.image_url %}
-                      <img src="{{ ev.image_url }}" alt="{{ ev.title }}" style="width:56px; height:40px; object-fit:cover; border-radius:6px; border:1px solid var(--line);" />
-                    {% else %}
-                      <span class="status-badge status-ok">BH BRAND</span>
-                    {% endif %}
-                  </td>
-                  <td>
-                    <strong>{{ ev.title }}</strong><br />
-                    <span style="color:var(--dim); font-size:0.75rem;">{{ ev.event_date_label }}</span>
-                  </td>
-                  <td>{{ ev.filled_spots }} / {{ ev.total_spots }}</td>
-                  <td>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                      <button
-                        type="button"
-                        class="btn btn-secondary btn-sm"
-                        data-edit-event="{{ ev.id }}"
-                        data-ev-title="{{ ev.title }}"
-                        data-ev-desc="{{ ev.description }}"
-                        data-ev-badge="{{ ev.badge_text }}"
-                        data-ev-hosted="{{ '1' if ev.is_hosted else '0' }}"
-                        data-ev-date="{{ ev.event_date_label }}"
-                        data-ev-cd="{{ ev.countdown_iso }}"
-                        data-ev-total="{{ ev.total_spots }}"
-                        data-ev-filled="{{ ev.filled_spots }}"
-                        data-ev-slots="{{ ev.team_slots_json or '' }}"
-                        data-ev-reg="{{ '1' if ev.allow_registration else '0' }}"
-                        data-ev-img="{{ ev.image_url or '' }}"
-                      >Edit</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-del-event="{{ ev.id }}">Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB: USER-SUBMITTED CHALLENGES REVIEW QUEUE -->
-  <div class="admin-tab-panel" id="tab-chalsub">
-    <div class="panel" style="margin-bottom: 24px;">
-      <div class="section-tag" style="color: {{ 'var(--red)' if pending_chal_subs else 'var(--green)' }}; margin-bottom: 14px;">
-        PENDING CHALLENGE REVIEWS ({{ pending_chal_subs | length }})
-      </div>
-      {% if pending_chal_subs %}
-        <div style="display:grid; gap:18px;">
-          {% for cs in pending_chal_subs %}
-            <div class="panel" style="padding:18px; border-color: rgba(255, 179, 71, 0.35);">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
-                <div>
-                  <span class="status-badge status-white">{{ cs.category | upper }}</span>
-                  <span class="status-badge status-ok">{{ cs.points }} PTS</span>
-                  <span class="status-badge status-white">{{ cs.mode | upper }}</span>
-                  <h3 style="margin:8px 0 4px;">{{ cs.title }}</h3>
-                  <div style="color:var(--dim); font-family:var(--font-mono); font-size:0.78rem;">
-                    Submitted by <strong>{{ cs.author }}</strong> · {{ cs.created_at }} · Match: {{ cs.flag_type }}
-                  </div>
-                </div>
-                <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-primary btn-sm" data-approve-sub="{{ cs.id }}">Approve &amp; Publish</button>
-                  <button type="button" class="btn btn-danger btn-sm" data-reject-sub="{{ cs.id }}">Reject &amp; Refund</button>
-                </div>
-              </div>
-
-              <div style="background:#070709; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:10px; white-space:pre-wrap; color:var(--muted); font-size:0.88rem; line-height:1.55;">{{ cs.description }}</div>
-
-              {% if cs.connection_info %}
-                <div style="font-family:var(--font-mono); font-size:0.82rem; margin-bottom:10px;">
-                  Connection: <strong style="color:var(--green);">{{ cs.connection_info }}</strong>
-                </div>
-              {% endif %}
-
-              {% if cs.files %}
-                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-                  {% for f in cs.files %}
-                    <a class="file-chip" href="/api/admin/challenge-submissions/{{ cs.id }}/files/{{ f.id }}/download">
-                      &darr; {{ f.name }} ({{ (f.size // 1024) if f.size >= 1024 else 1 }} KB)
-                    </a>
-                  {% endfor %}
-                </div>
-              {% endif %}
-
-              {% if cs.hints %}
-                <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--dim); margin-bottom:10px;">
-                  Hints:
-                  {% for h in cs.hints %}
-                    <span class="cyber-tag">{{ h.content }} ({{ h.cost }} pts)</span>
-                  {% endfor %}
-                </div>
-              {% endif %}
-
-              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--line);">
-                <span style="font-family:var(--font-mono); font-size:0.78rem; color:var(--dim);">Flag: <code style="color:var(--green);">{{ cs.flag }}</code></span>
-                <input type="text" class="cyber-input" style="max-width:260px; padding:6px 10px;" placeholder="Test flag here..." id="test-flag-in-{{ cs.id }}" />
-                <button type="button" class="btn btn-secondary btn-sm" data-test-sub-flag="{{ cs.id }}">Test Flag</button>
-                <span id="test-flag-res-{{ cs.id }}" style="font-family:var(--font-mono); font-size:0.78rem;"></span>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-      {% else %}
-        <p style="color:var(--muted); font-size:0.88rem;">No user-submitted challenges awaiting review.</p>
-      {% endif %}
-    </div>
-
-    {% if reviewed_chal_subs %}
-      <div class="panel">
-        <div class="section-tag">RECENTLY REVIEWED SUBMISSIONS</div>
-        <div class="board-wrap">
-          <table class="board">
-            <thead>
-              <tr>
-                <th>TITLE</th>
-                <th>AUTHOR</th>
-                <th>POINTS</th>
-                <th>STATUS</th>
-                <th>FEEDBACK</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for rs in reviewed_chal_subs %}
-                <tr>
-                  <td>{{ rs.title }}</td>
-                  <td>{{ rs.author }}</td>
-                  <td>{{ rs.points }}</td>
-                  <td>
-                    <span class="status-badge {{ 'status-ok' if rs.status == 'approved' else 'status-err' }}">{{ rs.status | upper }}</span>
-                  </td>
-                  <td style="color:var(--dim); font-size:0.8rem;">{{ rs.admin_feedback or '—' }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    {% endif %}
-  </div>
+    <div id="view"></div>
+  </main>
 </div>
-
-<!-- Timed User Suspension Modal -->
-<div class="modal" id="suspend-modal">
-  <div class="panel" style="max-width: 620px;">
-    <div class="section-tag" style="color: var(--red);">SUSPEND OPERATOR // <span id="sus-target-name"></span></div>
-    <form id="suspend-form" autocomplete="off">
-      <input type="hidden" id="sus-user-id" value="" />
-      <label class="form-label" for="sus-days">Suspension Duration (Days — 0 for permanent)</label>
-      <input class="cyber-input" id="sus-days" type="number" min="0" max="365" value="5" required />
-
-      <label class="form-label" for="sus-reason">Reason (Only enter the reason below)</label>
-      <textarea class="cyber-textarea" id="sus-reason" style="min-height: 90px;" placeholder="e.g. our platform is a practice space for beginners to learn tools like Kali, nmap and CyberChef step by step..." required></textarea>
-
-      <label class="form-label" style="margin-top: 12px;">Auto-Generated Notice &amp; Email Preview</label>
-      <pre id="sus-preview" style="background:#070709; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--muted); font-size:0.78rem; white-space:pre-wrap; line-height:1.5; max-height:200px; overflow-y:auto;"></pre>
-
-      <div class="form-row">
-        <button type="submit" class="btn btn-danger btn-sm" id="sus-confirm-btn">Suspend &amp; Notify</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="sus-cancel-btn">Cancel</button>
-      </div>
-      <div class="msg" id="sus-msg"></div>
-    </form>
-  </div>
-</div>
-{% endblock %}
-
-{% block scripts %}
-<script src="/static/js/admin.js?v=20261207c"></script>
-{% endblock %}
+<div id="md"></div>
+<div id="ts"></div>
+<script id="admin-bootstrap" type="application/json">{{ initial_state_json | safe }}</script>
+<script src="/static/js/admin.js?v=20261211b"></script>
+</body>
+</html>

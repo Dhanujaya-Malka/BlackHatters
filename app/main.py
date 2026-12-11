@@ -42,6 +42,9 @@ if "users" in _insp.get_table_names():
     if "grace_until" not in _ucols:
         with engine.begin() as _conn:
             _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN grace_until TIMESTAMP"))
+    if "must_change_password" not in _ucols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE users ADD COLUMN must_change_password BOOLEAN NOT NULL DEFAULT FALSE"))
 if "challenges" in _insp.get_table_names():
     _ccols = {c["name"] for c in _insp.get_columns("challenges")}
     if "expires_at" not in _ccols:
