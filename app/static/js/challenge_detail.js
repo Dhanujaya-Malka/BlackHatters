@@ -95,6 +95,14 @@
       return;
     }
 
+    if (!data.ctf_active) {
+      stopwatchEl.textContent = fmtHMS(baseElapsed !== null ? baseElapsed : 0);
+      timerBadgeEl.textContent = "PAUSED · CTF PAUSED";
+      timerBadgeEl.className = "cd-tbadge paused-ctf";
+      timerCaptionEl.textContent = "Competition is paused by administrators — timer paused until resumed.";
+      return;
+    }
+
     const delta = Math.max(0, Math.floor((Date.now() - pageLoadedAt) / 1000));
     const cur = (baseElapsed !== null ? baseElapsed : 0) + delta;
     stopwatchEl.textContent = fmtHMS(cur);

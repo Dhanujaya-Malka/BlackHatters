@@ -115,6 +115,8 @@ async def security_headers_middleware(request: Request, call_next):
         "frame-ancestors 'none'; "
         "form-action 'self'"
     )
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-store, max-age=0"
     return response
 
 

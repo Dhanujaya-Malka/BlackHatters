@@ -4,7 +4,7 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="arena-shell cd-shell">
+<div class="arena-shell cd-shell {{ 'cd-extended' if challenge and challenge.is_extended and not challenge.solved and not challenge.is_expired else '' }}">
   <a class="cd-back" href="/challenges">&#8592; Back to challenges</a>
 
   {% if not kali_unlocked %}
@@ -38,6 +38,20 @@
       </div>
       <div class="stat-chip">SCORE: <strong id="cd-user-score">{{ score }}</strong> PTS</div>
     </div>
+
+    {% if challenge.is_extended and not challenge.solved and not challenge.is_expired %}
+      <div class="cd-ext-banner">
+        <strong>EXTENDED 5D+ WINDOW</strong>
+        <span>This challenge passed its original deadline and is reopened for your account{% if challenge.expires_at_label %} until {{ challenge.expires_at_label }}{% endif %}.</span>
+      </div>
+    {% endif %}
+
+    {% if not challenge.ctf_active and not challenge.solved %}
+      <div class="cd-pause-banner">
+        <strong>SUBMISSIONS PAUSED</strong>
+        <span>{{ challenge.ctf_inactive_reason }}</span>
+      </div>
+    {% endif %}
 
     <div class="cd-grid">
       <!-- Left: Description, Files, Hints, AI Mentor -->
@@ -107,13 +121,15 @@
           <div class="cd-timer-head">
             <h3>Open Timer</h3>
             <span class="cd-tbadge {{ challenge.timer_state }}" id="cd-timer-badge">
-              {% if challenge.timer_state == 'paused-hidden' %}PAUSED · HIDDEN{% elif challenge.timer_state == 'running' %}RUNNING{% elif challenge.timer_state == 'solved' %}STOPPED · SOLVED{% else %}STOPPED · EXPIRED{% endif %}
+              {% if challenge.timer_state == 'paused-hidden' %}PAUSED · HIDDEN{% elif challenge.timer_state == 'paused-ctf' %}PAUSED · CTF PAUSED{% elif challenge.timer_state == 'running' %}RUNNING{% elif challenge.timer_state == 'solved' %}STOPPED · SOLVED{% else %}STOPPED · EXPIRED{% endif %}
             </span>
           </div>
           <div class="cd-stopwatch" id="cd-stopwatch">{{ challenge.elapsed_hms }}</div>
           <div class="cd-tcaption" id="cd-timer-caption">
             {% if challenge.timer_state == 'paused-hidden' %}
               Challenge is hidden — open timer does not run until unhidden.
+            {% elif challenge.timer_state == 'paused-ctf' %}
+              Competition is paused by administrators — timer paused until resumed.
             {% elif challenge.timer_state == 'running' %}
               Counting from 00:00:00 since first open — stops on solve or expiry.
             {% elif challenge.timer_state == 'solved' %}
@@ -167,5 +183,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/challenge_detail.js?v=20261212b"></script>
+<script src="/static/js/challenge_detail.js?v=20261212c"></script>
 {% endblock %}

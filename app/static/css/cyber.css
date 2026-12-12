@@ -4947,6 +4947,59 @@ a.chal {
   color: #ffb347;
 }
 
+.cd-tbadge.paused-ctf {
+  border-color: rgba(255, 77, 94, 0.45);
+  background: rgba(255, 77, 94, 0.1);
+  color: #ff8e92;
+}
+
+.cd-ext-banner,
+.cd-pause-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.cd-ext-banner {
+  border: 1px solid rgba(111, 125, 255, 0.45);
+  background: rgba(111, 125, 255, 0.09);
+  color: #c8ceff;
+}
+
+.cd-ext-banner strong {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  color: #8b96ff;
+}
+
+.cd-pause-banner {
+  border: 1px solid rgba(255, 77, 94, 0.5);
+  background: rgba(255, 77, 94, 0.08);
+  color: #ffb8bd;
+}
+
+.cd-pause-banner strong {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  color: #ff6b78;
+}
+
+.cd-extended .cd-card {
+  border-color: rgba(111, 125, 255, 0.28);
+}
+
+.cd-extended .cd-stopwatch {
+  color: #8b96ff;
+}
+
 .cd-stopwatch {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

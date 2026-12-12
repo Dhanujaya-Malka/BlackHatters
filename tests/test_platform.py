@@ -1213,4 +1213,76 @@ def test_challenge_detail_page_and_open_timer(client, db_session_factory):
         db.close()
 
 
+def test_extended_blue_challenge_detail_and_ctf_paused_timer(client, db_session_factory):
+    from app.models import ChallengeAttempt, UserChallengeExtension
+
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+    past_iso = (utcnow() - timedelta(days=8)).isoformat() + "Z"
+    exp_res = client.post(
+        "/api/admin/challenges",
+        json={
+            "title": "Blue Reopened Task",
+            "category": "Forensics",
+            "description": "Expired task reopened for extended player.",
+            "points": 120,
+            "flag": "BH{blue_reopen}",
+            "flag_type": "static",
+            "expires_at": past_iso,
+        },
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert exp_res.status_code == 200
+    cid = exp_res.json()["id"]
+
+    with TestClient(app) as pclient:
+        p_csrf = register_and_login(pclient, "blue_player")
+        # Pause CTF and confirm timer does NOT start while paused, nor allow flag submit
+        db = db_session_factory()
+        try:
+            u = db.query(User).filter(User.username == "blue_player").first()
+            u.created_at = utcnow() - timedelta(days=20)
+            u.grace_until = None
+            db.add(
+                UserChallengeExtension(
+                    user_id=u.id,
+                    challenge_id=cid,
+                    extended_until=utcnow() + timedelta(days=5),
+                )
+            )
+            cfg = db.query(CTFConfig).first()
+            cfg.is_paused = True
+            db.commit()
+            pid = u.id
+        finally:
+            db.close()
+
+        paused_page = pclient.get(f"/challenges/{cid}")
+        assert paused_page.status_code == 200
+        assert "no-store" in (paused_page.headers.get("cache-control") or "")
+        assert "cd-extended" in paused_page.text
+        assert "EXTENDED 5D+ WINDOW" in paused_page.text
+        assert "PAUSED · CTF PAUSED" in paused_page.text
+        assert "CTF is currently paused by administrators." in paused_page.text
+
+        db = db_session_factory()
+        try:
+            assert db.query(ChallengeAttempt).filter(ChallengeAttempt.challenge_id == cid, ChallengeAttempt.user_id == pid).count() == 0
+            cfg = db.query(CTFConfig).first()
+            cfg.is_paused = False
+            db.commit()
+        finally:
+            db.close()
+
+        # Once unpaused, blue-extended challenge opens with running timer and accepts flag
+        live_page = pclient.get(f"/challenges/{cid}")
+        assert live_page.status_code == 200
+        assert "RUNNING" in live_page.text
+        sub = pclient.post(
+            f"/api/challenges/{cid}/submit",
+            json={"flag": "BH{blue_reopen}"},
+            headers={"X-CSRF-Token": p_csrf},
+        )
+        assert sub.status_code == 200 and sub.json()["correct"] is True
+
+
 

@@ -230,8 +230,9 @@ def _get_or_create_attempt(
     config: CTFConfig,
     is_solved: bool,
     is_expired: bool,
+    ctf_active: bool = True,
 ) -> Optional[ChallengeAttempt]:
-    """Return existing ChallengeAttempt, or start one now on first open if active & unsolved."""
+    """Return existing ChallengeAttempt, or start one now on first open if active, visible & unsolved."""
     attempt = (
         db.query(ChallengeAttempt)
         .filter(ChallengeAttempt.challenge_id == ch.id, ChallengeAttempt.user_id == user.id)
@@ -248,7 +249,7 @@ def _get_or_create_attempt(
             .order_by(ChallengeAttempt.completed_at.asc())
             .first()
         )
-    if attempt is None and not ch.is_hidden and not is_solved and not is_expired:
+    if attempt is None and ctf_active and not ch.is_hidden and not is_solved and not is_expired:
         attempt = ChallengeAttempt(
             challenge_id=ch.id,
             user_id=user.id,
@@ -281,7 +282,9 @@ def _build_challenge_detail_payload(
     is_expired = bool(eff_exp and eff_exp <= now)
     solved_ids = _get_solved_challenge_ids(db, user, config)
     is_solved = ch.id in solved_ids
-    attempt = _get_or_create_attempt(db, ch, user, config, is_solved, is_expired)
+    ctf_inactive_reason = check_ctf_active(config, user)
+    ctf_active = ctf_inactive_reason is None
+    attempt = _get_or_create_attempt(db, ch, user, config, is_solved, is_expired, ctf_active=ctf_active)
 
     unlocked_hint_ids = _get_unlocked_hint_ids(db, user, config)
     solve_count = db.query(Solve).filter(Solve.challenge_id == ch.id).count()
@@ -344,6 +347,9 @@ def _build_challenge_detail_payload(
             initial_elapsed_sec = max(0, int((eff_exp - attempt.started_at).total_seconds()))
         else:
             initial_elapsed_sec = 0
+    elif not ctf_active:
+        timer_state = "paused-ctf"
+        initial_elapsed_sec = max(0, int((now - attempt.started_at).total_seconds())) if attempt else 0
     else:
         timer_state = "running"
         initial_elapsed_sec = max(0, int((now - attempt.started_at).total_seconds())) if attempt else 0
@@ -372,7 +378,6 @@ def _build_challenge_detail_payload(
     )
 
     base_points = int(solve_row.points) if (is_solved and solve_row) else int(ch.points)
-    ctf_inactive_reason = check_ctf_active(config, user)
 
     return {
         "id": ch.id,
@@ -393,18 +398,19 @@ def _build_challenge_detail_payload(
         "is_hidden": bool(ch.is_hidden),
         "created_at": (ch.created_at.isoformat() + "Z") if ch.created_at else None,
         "expires_at": (eff_exp.isoformat() + "Z") if eff_exp else None,
+        "expires_at_label": eff_exp.strftime("%b %d, %Y · %H:%M UTC") if eff_exp else None,
         "is_expired": is_expired,
         "is_extended": is_extended,
         "remaining_exp_sec": remaining_exp_sec,
         "win_exp_sec": win_exp_sec,
         "timer_state": timer_state,
         "started_at": (attempt.started_at.isoformat() + "Z") if attempt else None,
-        "started_at_label": "Disabled (Hidden)" if ch.is_hidden else (attempt.started_at.strftime("%b %d · %H:%M:%S UTC") if attempt else "Not started"),
+        "started_at_label": "Disabled (Hidden)" if ch.is_hidden else ("Paused (CTF Paused)" if not ctf_active and not attempt else (attempt.started_at.strftime("%b %d · %H:%M:%S UTC") if attempt else "Not started")),
         "completed_at": (attempt.completed_at.isoformat() + "Z") if (attempt and attempt.completed_at) else None,
         "elapsed_seconds": initial_elapsed_sec,
         "elapsed_hms": _format_elapsed_hms(initial_elapsed_sec),
         "fastest_solve": fastest_payload,
-        "ctf_active": ctf_inactive_reason is None,
+        "ctf_active": ctf_active,
         "ctf_inactive_reason": ctf_inactive_reason,
         "files": files_payload,
         "hints": hints_payload,
