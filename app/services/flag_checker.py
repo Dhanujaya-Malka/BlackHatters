@@ -185,28 +185,29 @@ def process_flag_submission(
         db.flush()
         if challenge.is_dynamic:
             awarded_points = sync_challenge_points(db, challenge)
-        now = utcnow()
-        attempt = (
-            db.query(ChallengeAttempt)
-            .filter(ChallengeAttempt.challenge_id == challenge.id, ChallengeAttempt.user_id == user.id)
-            .first()
-        )
-        if attempt is None:
-            db.add(
-                ChallengeAttempt(
-                    challenge_id=challenge.id,
-                    user_id=user.id,
-                    team_id=team_id,
-                    started_at=now,
-                    completed_at=now,
-                    elapsed_seconds=0,
-                )
+        if not challenge.is_hidden:
+            now = utcnow()
+            attempt = (
+                db.query(ChallengeAttempt)
+                .filter(ChallengeAttempt.challenge_id == challenge.id, ChallengeAttempt.user_id == user.id)
+                .first()
             )
-        elif attempt.completed_at is None:
-            attempt.completed_at = now
-            attempt.elapsed_seconds = max(0, int((now - attempt.started_at).total_seconds()))
-            if team_id and not attempt.team_id:
-                attempt.team_id = team_id
+            if attempt is None:
+                db.add(
+                    ChallengeAttempt(
+                        challenge_id=challenge.id,
+                        user_id=user.id,
+                        team_id=team_id,
+                        started_at=now,
+                        completed_at=now,
+                        elapsed_seconds=0,
+                    )
+                )
+            elif attempt.completed_at is None:
+                attempt.completed_at = now
+                attempt.elapsed_seconds = max(0, int((now - attempt.started_at).total_seconds()))
+                if team_id and not attempt.team_id:
+                    attempt.team_id = team_id
         db.commit()
     except IntegrityError:
         # Concurrent race condition caught by database unique constraint

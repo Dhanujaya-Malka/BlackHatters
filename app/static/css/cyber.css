@@ -4941,6 +4941,12 @@ a.chal {
   color: #ff6b78;
 }
 
+.cd-tbadge.paused-hidden {
+  border-color: rgba(255, 179, 71, 0.45);
+  background: rgba(255, 179, 71, 0.1);
+  color: #ffb347;
+}
+
 .cd-stopwatch {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

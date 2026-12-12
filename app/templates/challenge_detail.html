@@ -107,12 +107,14 @@
           <div class="cd-timer-head">
             <h3>Open Timer</h3>
             <span class="cd-tbadge {{ challenge.timer_state }}" id="cd-timer-badge">
-              {% if challenge.timer_state == 'running' %}RUNNING{% elif challenge.timer_state == 'solved' %}STOPPED · SOLVED{% else %}STOPPED · EXPIRED{% endif %}
+              {% if challenge.timer_state == 'paused-hidden' %}PAUSED · HIDDEN{% elif challenge.timer_state == 'running' %}RUNNING{% elif challenge.timer_state == 'solved' %}STOPPED · SOLVED{% else %}STOPPED · EXPIRED{% endif %}
             </span>
           </div>
           <div class="cd-stopwatch" id="cd-stopwatch">{{ challenge.elapsed_hms }}</div>
           <div class="cd-tcaption" id="cd-timer-caption">
-            {% if challenge.timer_state == 'running' %}
+            {% if challenge.timer_state == 'paused-hidden' %}
+              Challenge is hidden — open timer does not run until unhidden.
+            {% elif challenge.timer_state == 'running' %}
               Counting from 00:00:00 since first open — stops on solve or expiry.
             {% elif challenge.timer_state == 'solved' %}
               Timer stopped when challenge was solved.
@@ -165,5 +167,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/challenge_detail.js?v=20261212a"></script>
+<script src="/static/js/challenge_detail.js?v=20261212b"></script>
 {% endblock %}

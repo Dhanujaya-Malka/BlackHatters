@@ -1185,5 +1185,32 @@ def test_challenge_detail_page_and_open_timer(client, db_session_factory):
         finally:
             db.close()
 
+    # Hidden challenge: Admin preview must NOT run/record timer
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+    hid_res = client.post(
+        "/api/admin/challenges",
+        json={
+            "title": "Hidden Preview Task",
+            "category": "Misc",
+            "description": "Hidden task",
+            "points": 100,
+            "flag": "BH{hidden_flag}",
+            "flag_type": "static",
+            "is_hidden": True,
+        },
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert hid_res.status_code == 200
+    hid_id = hid_res.json()["id"]
+    hid_page = client.get(f"/challenges/{hid_id}")
+    assert hid_page.status_code == 200
+    assert "PAUSED · HIDDEN" in hid_page.text
+    assert client.get(f"/api/challenges/{hid_id}").json()["timer_state"] == "paused-hidden"
+    db = db_session_factory()
+    try:
+        assert db.query(ChallengeAttempt).filter(ChallengeAttempt.challenge_id == hid_id).count() == 0
+    finally:
+        db.close()
+
 
 

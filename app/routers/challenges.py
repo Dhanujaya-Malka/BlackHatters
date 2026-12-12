@@ -248,7 +248,7 @@ def _get_or_create_attempt(
             .order_by(ChallengeAttempt.completed_at.asc())
             .first()
         )
-    if attempt is None and not is_solved and not is_expired:
+    if attempt is None and not ch.is_hidden and not is_solved and not is_expired:
         attempt = ChallengeAttempt(
             challenge_id=ch.id,
             user_id=user.id,
@@ -332,7 +332,10 @@ def _build_challenge_detail_payload(
     )
     ai_spent = sum(max(0, int(log.cost or 0)) for log in ai_logs)
 
-    if is_solved:
+    if ch.is_hidden:
+        timer_state = "paused-hidden"
+        initial_elapsed_sec = 0
+    elif is_solved:
         timer_state = "solved"
         initial_elapsed_sec = attempt.elapsed_seconds if (attempt and attempt.elapsed_seconds is not None) else None
     elif is_expired:
@@ -396,7 +399,7 @@ def _build_challenge_detail_payload(
         "win_exp_sec": win_exp_sec,
         "timer_state": timer_state,
         "started_at": (attempt.started_at.isoformat() + "Z") if attempt else None,
-        "started_at_label": attempt.started_at.strftime("%b %d · %H:%M:%S UTC") if attempt else "Not started",
+        "started_at_label": "Disabled (Hidden)" if ch.is_hidden else (attempt.started_at.strftime("%b %d · %H:%M:%S UTC") if attempt else "Not started"),
         "completed_at": (attempt.completed_at.isoformat() + "Z") if (attempt and attempt.completed_at) else None,
         "elapsed_seconds": initial_elapsed_sec,
         "elapsed_hms": _format_elapsed_hms(initial_elapsed_sec),

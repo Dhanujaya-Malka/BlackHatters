@@ -55,6 +55,14 @@
   function renderTimer() {
     if (!stopwatchEl || !timerBadgeEl || !timerCaptionEl) return;
 
+    if (data.is_hidden) {
+      stopwatchEl.textContent = "00:00:00";
+      timerBadgeEl.textContent = "PAUSED · HIDDEN";
+      timerBadgeEl.className = "cd-tbadge paused-hidden";
+      timerCaptionEl.textContent = "Challenge is hidden — open timer does not run until unhidden.";
+      return;
+    }
+
     if (data.solved) {
       stopwatchEl.textContent = data.elapsed_seconds != null ? fmtHMS(data.elapsed_seconds) : "--:--:--";
       timerBadgeEl.textContent = "STOPPED · SOLVED";
