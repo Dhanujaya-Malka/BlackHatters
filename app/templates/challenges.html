@@ -62,26 +62,50 @@
   </div>
 
   {% macro render_chal_card(ch) %}
-    <div
-      class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
-      data-id="{{ ch.id }}"
-      data-exp="{{ ch.expires_at_iso or '' }}"
-      data-created="{{ ch.created_at_iso or '' }}"
-      data-ext="{{ '1' if ch.is_extended else '0' }}"
-    >
-      {% if ch.expires_at_iso %}
-        <div class="ex" data-ex-strip></div>
-      {% endif %}
-      <div class="chal-bd">
-        <div class="cat">{{ ch.category | upper }}</div>
-        <h3>{{ ch.title }}</h3>
-        <p>{{ ch.summary }}</p>
-        <div class="chal-footer">
-          <span class="pt">{{ ch.points }} PTS</span>
-          <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+    {% if ch.is_expired and not ch.solved %}
+      <div
+        class="chal exp {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
+        data-id="{{ ch.id }}"
+        data-exp="{{ ch.expires_at_iso or '' }}"
+        data-created="{{ ch.created_at_iso or '' }}"
+        data-ext="{{ '1' if ch.is_extended else '0' }}"
+      >
+        {% if ch.expires_at_iso %}
+          <div class="ex" data-ex-strip></div>
+        {% endif %}
+        <div class="chal-bd">
+          <div class="cat">{{ ch.category | upper }}</div>
+          <h3>{{ ch.title }}</h3>
+          <p>{{ ch.summary }}</p>
+          <div class="chal-footer">
+            <span class="pt">{{ ch.points }} PTS</span>
+            <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+          </div>
         </div>
       </div>
-    </div>
+    {% else %}
+      <a
+        href="/challenges/{{ ch.id }}"
+        class="chal {% if ch.solved %}done{% endif %} {% if ch.is_hidden %}hidden-chal{% endif %} {% if not kali_unlocked %}locked-kali{% endif %}"
+        data-id="{{ ch.id }}"
+        data-exp="{{ ch.expires_at_iso or '' }}"
+        data-created="{{ ch.created_at_iso or '' }}"
+        data-ext="{{ '1' if ch.is_extended else '0' }}"
+      >
+        {% if ch.expires_at_iso %}
+          <div class="ex" data-ex-strip></div>
+        {% endif %}
+        <div class="chal-bd">
+          <div class="cat">{{ ch.category | upper }}</div>
+          <h3>{{ ch.title }}</h3>
+          <p>{{ ch.summary }}</p>
+          <div class="chal-footer">
+            <span class="pt">{{ ch.points }} PTS</span>
+            <span class="solves-meta">{{ ch.solves_count }} solve{{ '' if ch.solves_count == 1 else 's' }}</span>
+          </div>
+        </div>
+      </a>
+    {% endif %}
   {% endmacro %}
 
   {% if ordered_groups %}
@@ -130,66 +154,9 @@
     {% endif %}
   </div>
 </div>
-
-<!-- Challenge Detail Modal -->
-<div class="modal" id="chal-modal">
-  <div class="panel">
-    <div class="section-tag" id="m-cat"></div>
-    <h2 id="m-title" style="margin-bottom: 6px; font-size: 1.55rem;"></h2>
-    <div id="m-dynamic" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); margin-bottom: 6px;"></div>
-    <div id="m-exp" class="chal-exp hidden" style="margin-bottom: 12px;"></div>
-    <p id="m-desc" style="color: var(--muted); line-height: 1.65; white-space: pre-wrap;"></p>
-
-    <div class="modal-section hidden" id="m-files-section">
-      <div class="section-tag" style="margin-bottom: 8px;">ATTACHED ARTIFACTS</div>
-      <div id="m-files-list"></div>
-    </div>
-
-    <div class="modal-section hidden" id="m-hints-section">
-      <div class="section-tag" style="margin-bottom: 8px;">INTEL HINTS</div>
-      <div id="m-hints-list"></div>
-    </div>
-
-    <div class="modal-section" id="m-flag-wrap">
-      <form id="m-flag-form" autocomplete="off">
-        <label class="form-label" for="m-flag">Submit Flag</label>
-        <input class="cyber-input" id="m-flag" maxlength="255" placeholder="BH{...}" required />
-        <div class="form-row">
-          <button class="btn btn-primary" style="flex:1;" type="submit" id="m-submit-btn">Submit Flag</button>
-          <button class="btn btn-secondary" type="button" id="m-close">Close</button>
-        </div>
-      </form>
-    </div>
-
-    <div class="modal-section hidden" id="m-solved-banner">
-      <div class="msg ok" style="margin-top:0;">Challenge solved! Points recorded on the scoreboard.</div>
-      <div class="form-row">
-        <button class="btn btn-secondary" type="button" id="m-close-alt">Close</button>
-      </div>
-    </div>
-
-    <div class="msg" id="m-msg"></div>
-
-    <!-- Optional AI Hint Assistant -->
-    <div class="modal-section hidden" id="m-ai-section">
-      <div class="section-tag" style="margin-bottom: 4px; color: var(--green);">AI MENTOR NUDGE</div>
-      <div id="m-ai-meta" style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--dim); margin-bottom: 10px;"></div>
-      <div class="ai-box">
-        <div id="m-ai-history"></div>
-        <form id="m-ai-form" autocomplete="off">
-          <input class="cyber-input" id="m-ai-input" maxlength="500" placeholder="Ask for a conceptual nudge (no spoilers)..." />
-          <div class="form-row" style="margin-top: 10px;">
-            <button class="btn btn-secondary btn-sm" type="submit" id="m-ai-btn">Request AI Nudge</button>
-          </div>
-          <div class="msg" id="m-ai-msg"></div>
-        </form>
-      </div>
-    </div>
-  </div>
-</div>
 {% endblock %}
 
 {% block scripts %}
 <script src="/static/js/ascii-portrait.js"></script>
-<script src="/static/js/challenges.js?v=20261207b"></script>
+<script src="/static/js/challenges.js?v=20261212a"></script>
 {% endblock %}

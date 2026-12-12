@@ -1072,4 +1072,118 @@ def test_upcoming_event_fee_min_players_and_registration(client):
         assert rm.json()["filled_spots"] == 0
 
 
+def test_challenge_detail_page_and_open_timer(client, db_session_factory):
+    from app.models import ChallengeAttempt
+
+    # Admin creates an active challenge and an expired challenge
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+    active_res = client.post(
+        "/api/admin/challenges",
+        json={
+            "title": "Timer Lab Active",
+            "category": "Web",
+            "description": "Inspect this target on its dedicated detail page.",
+            "points": 250,
+            "flag": "BH{timer_flag}",
+            "flag_type": "static",
+            "hints": [{"content": "Check HTTP headers.", "cost": 25}],
+        },
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert active_res.status_code == 200
+    active_id = active_res.json()["id"]
+
+    past_iso = (utcnow() - timedelta(days=10)).isoformat() + "Z"
+    exp_res = client.post(
+        "/api/admin/challenges",
+        json={
+            "title": "Timer Lab Expired",
+            "category": "Crypto",
+            "description": "This challenge is already expired.",
+            "points": 150,
+            "flag": "BH{old_flag}",
+            "flag_type": "static",
+            "expires_at": past_iso,
+        },
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert exp_res.status_code == 200
+    exp_id = exp_res.json()["id"]
+
+    # Unauthenticated access stays stealth 404
+    with TestClient(app) as anon:
+        assert anon.get(f"/challenges/{active_id}").status_code == 404
+
+    with TestClient(app) as pclient:
+        p_csrf = register_and_login(pclient, "timer_player")
+        # Make player older than 5-day grace so exp_id is truly expired for them
+        db = db_session_factory()
+        try:
+            u = db.query(User).filter(User.username == "timer_player").first()
+            u.created_at = utcnow() - timedelta(days=20)
+            u.grace_until = None
+            db.commit()
+            player_id = u.id
+        finally:
+            db.close()
+
+        arena_html = pclient.get("/challenges").text
+        assert f'href="/challenges/{active_id}"' in arena_html
+        assert f'href="/challenges/{exp_id}"' not in arena_html
+
+        # Opening dedicated detail page starts ChallengeAttempt timer from 00:00:00
+        page1 = pclient.get(f"/challenges/{active_id}")
+        assert page1.status_code == 200
+        assert "Timer Lab Active" in page1.text
+        assert "Open Timer" in page1.text
+        assert "RUNNING" in page1.text
+        assert "BH{timer_flag}" not in page1.text
+
+        # Backdate started_at by 75s to confirm persisted elapsed timer survives reload
+        db = db_session_factory()
+        try:
+            att = (
+                db.query(ChallengeAttempt)
+                .filter(ChallengeAttempt.challenge_id == active_id, ChallengeAttempt.user_id == player_id)
+                .first()
+            )
+            assert att is not None and att.completed_at is None
+            att.started_at = utcnow() - timedelta(seconds=75)
+            db.commit()
+        finally:
+            db.close()
+
+        detail_json = pclient.get(f"/api/challenges/{active_id}").json()
+        assert detail_json["timer_state"] == "running"
+        assert detail_json["elapsed_seconds"] >= 75
+
+        # Submitting correct flag records elapsed_seconds and stops timer
+        sub = pclient.post(
+            f"/api/challenges/{active_id}/submit",
+            json={"flag": "BH{timer_flag}"},
+            headers={"X-CSRF-Token": p_csrf},
+        )
+        assert sub.status_code == 200 and sub.json()["correct"] is True
+        assert sub.json()["elapsed_seconds"] >= 75
+
+        page2 = pclient.get(f"/challenges/{active_id}").text
+        assert "STOPPED · SOLVED" in page2
+        assert "timer_player" in page2
+
+        # Expired challenge does NOT start a fresh attempt and shows stopped state
+        exp_page = pclient.get(f"/challenges/{exp_id}")
+        assert exp_page.status_code == 200
+        assert "STOPPED · EXPIRED" in exp_page.text
+        db = db_session_factory()
+        try:
+            no_att = (
+                db.query(ChallengeAttempt)
+                .filter(ChallengeAttempt.challenge_id == exp_id, ChallengeAttempt.user_id == player_id)
+                .first()
+            )
+            assert no_att is None
+        finally:
+            db.close()
+
+
 

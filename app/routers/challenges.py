@@ -17,6 +17,7 @@ from app.models import (
     AIHintLog,
     CTFConfig,
     Challenge,
+    ChallengeAttempt,
     ChallengeFile,
     ChallengeSubmission,
     ChallengeSubmissionFile,
@@ -29,7 +30,7 @@ from app.models import (
 )
 from app.services.ai_hints import request_ai_hint
 from app.services.file_service import delete_stored_file, safe_resolve_upload_path, validate_and_save_upload
-from app.services.flag_checker import process_flag_submission, validate_regex_pattern
+from app.services.flag_checker import check_ctf_active, process_flag_submission, validate_regex_pattern
 from app.services.rate_limit import get_client_ip, get_user_or_ip_key, limiter
 from app.services.scoring import get_entity_score, get_monthly_submission_budget
 from app.services.security import attach_csrf_cookie, enforce_csrf, get_or_create_csrf_token
@@ -212,37 +213,98 @@ def challenges_page(
     return response
 
 
-@router.get("/api/challenges/{challenge_id}")
-def get_challenge_detail(
-    request: Request,
-    challenge_id: int,
-    user: User = Depends(require_user_api),
-    db: Session = Depends(get_db),
-    config: CTFConfig = Depends(get_ctf_config),
-):
-    _require_kali_for_challenges(request, user, config)
-    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
-    if not ch or (ch.is_hidden and user.role != "admin"):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
+def _format_elapsed_hms(seconds: Optional[int]) -> str:
+    if seconds is None:
+        return "--:--:--"
+    total = max(0, int(seconds))
+    hrs = total // 3600
+    mins = (total % 3600) // 60
+    secs = total % 60
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}"
 
-    eff_exp, _ = _get_effective_challenge_expiry(db, user, ch)
-    if eff_exp and eff_exp <= utcnow():
-        return {
-            "correct": False,
-            "message": "This challenge has expired. Submissions are closed.",
-            "points_awarded": 0,
-            "challenge_points": ch.points,
-            "user_score": get_entity_score(db, user, config),
-        }
 
+def _get_or_create_attempt(
+    db: Session,
+    ch: Challenge,
+    user: User,
+    config: CTFConfig,
+    is_solved: bool,
+    is_expired: bool,
+) -> Optional[ChallengeAttempt]:
+    """Return existing ChallengeAttempt, or start one now on first open if active & unsolved."""
+    attempt = (
+        db.query(ChallengeAttempt)
+        .filter(ChallengeAttempt.challenge_id == ch.id, ChallengeAttempt.user_id == user.id)
+        .first()
+    )
+    if attempt is None and config.user_mode == "teams" and is_solved and user.team_id:
+        attempt = (
+            db.query(ChallengeAttempt)
+            .filter(
+                ChallengeAttempt.challenge_id == ch.id,
+                ChallengeAttempt.team_id == user.team_id,
+                ChallengeAttempt.completed_at.isnot(None),
+            )
+            .order_by(ChallengeAttempt.completed_at.asc())
+            .first()
+        )
+    if attempt is None and not is_solved and not is_expired:
+        attempt = ChallengeAttempt(
+            challenge_id=ch.id,
+            user_id=user.id,
+            team_id=user.team_id,
+            started_at=utcnow(),
+        )
+        db.add(attempt)
+        try:
+            db.commit()
+            db.refresh(attempt)
+        except IntegrityError:
+            db.rollback()
+            attempt = (
+                db.query(ChallengeAttempt)
+                .filter(ChallengeAttempt.challenge_id == ch.id, ChallengeAttempt.user_id == user.id)
+                .first()
+            )
+    return attempt
+
+
+def _build_challenge_detail_payload(
+    db: Session,
+    ch: Challenge,
+    user: User,
+    config: CTFConfig,
+) -> Dict[str, Any]:
+    """Assemble safe challenge detail data (zero flag leakage) + persisted stopwatch timing."""
+    eff_exp, is_extended = _get_effective_challenge_expiry(db, user, ch)
+    now = utcnow()
+    is_expired = bool(eff_exp and eff_exp <= now)
     solved_ids = _get_solved_challenge_ids(db, user, config)
+    is_solved = ch.id in solved_ids
+    attempt = _get_or_create_attempt(db, ch, user, config, is_solved, is_expired)
+
     unlocked_hint_ids = _get_unlocked_hint_ids(db, user, config)
     solve_count = db.query(Solve).filter(Solve.challenge_id == ch.id).count()
 
-    # Never include flag or flag_type in client response!
+    if config.user_mode == "teams" and user.team_id:
+        solve_row = (
+            db.query(Solve)
+            .filter(Solve.challenge_id == ch.id, Solve.team_id == user.team_id)
+            .first()
+        )
+    else:
+        solve_row = (
+            db.query(Solve)
+            .filter(Solve.challenge_id == ch.id, Solve.user_id == user.id)
+            .first()
+        )
+
     hints_payload = []
+    hints_spent = 0
     for h in ch.hints:
         unlocked = h.id in unlocked_hint_ids
+        if unlocked:
+            hints_spent += max(0, int(h.cost or 0))
         hints_payload.append({
             "id": h.id,
             "order": h.order,
@@ -256,6 +318,7 @@ def get_challenge_detail(
             "id": f.id,
             "name": f.original_filename,
             "size": f.file_size,
+            "size_kb": max(1, (int(f.file_size or 0) + 512) // 1024),
             "url": f"/api/files/{f.id}/download",
         }
         for f in ch.files
@@ -267,22 +330,79 @@ def get_challenge_detail(
         .order_by(AIHintLog.created_at.asc())
         .all()
     )
+    ai_spent = sum(max(0, int(log.cost or 0)) for log in ai_logs)
 
-    eff_exp, is_extended = _get_effective_challenge_expiry(db, user, ch)
+    if is_solved:
+        timer_state = "solved"
+        initial_elapsed_sec = attempt.elapsed_seconds if (attempt and attempt.elapsed_seconds is not None) else None
+    elif is_expired:
+        timer_state = "expired"
+        if attempt and eff_exp:
+            initial_elapsed_sec = max(0, int((eff_exp - attempt.started_at).total_seconds()))
+        else:
+            initial_elapsed_sec = 0
+    else:
+        timer_state = "running"
+        initial_elapsed_sec = max(0, int((now - attempt.started_at).total_seconds())) if attempt else 0
+
+    remaining_exp_sec = max(0, int((eff_exp - now).total_seconds())) if eff_exp else None
+    win_exp_sec = (
+        max(3600, int((eff_exp - ch.created_at).total_seconds()))
+        if (eff_exp and ch.created_at and eff_exp > ch.created_at)
+        else 15 * 86400
+    )
+
+    fastest = (
+        db.query(ChallengeAttempt)
+        .filter(ChallengeAttempt.challenge_id == ch.id, ChallengeAttempt.elapsed_seconds.isnot(None))
+        .order_by(ChallengeAttempt.elapsed_seconds.asc(), ChallengeAttempt.completed_at.asc())
+        .first()
+    )
+    fastest_payload = (
+        {
+            "username": fastest.user.username if fastest.user else f"Operator #{fastest.user_id}",
+            "elapsed_seconds": int(fastest.elapsed_seconds),
+            "elapsed_hms": _format_elapsed_hms(fastest.elapsed_seconds),
+        }
+        if fastest
+        else None
+    )
+
+    base_points = int(solve_row.points) if (is_solved and solve_row) else int(ch.points)
+    ctf_inactive_reason = check_ctf_active(config, user)
+
     return {
         "id": ch.id,
         "title": ch.title,
         "category": ch.category,
         "description": ch.description,
+        "summary": (ch.description.splitlines()[0][:160] if ch.description else ""),
         "points": ch.points,
+        "awarded_points": solve_row.points if solve_row else None,
+        "hints_spent": hints_spent,
+        "ai_spent": ai_spent,
+        "net_points": base_points - hints_spent - ai_spent,
         "is_dynamic": ch.is_dynamic,
         "initial_points": ch.initial_points if ch.is_dynamic else ch.points,
         "min_points": ch.min_points if ch.is_dynamic else ch.points,
-        "solved": ch.id in solved_ids,
+        "solved": is_solved,
         "solves_count": solve_count,
+        "is_hidden": bool(ch.is_hidden),
+        "created_at": (ch.created_at.isoformat() + "Z") if ch.created_at else None,
         "expires_at": (eff_exp.isoformat() + "Z") if eff_exp else None,
-        "is_expired": bool(eff_exp and eff_exp <= utcnow()),
+        "is_expired": is_expired,
         "is_extended": is_extended,
+        "remaining_exp_sec": remaining_exp_sec,
+        "win_exp_sec": win_exp_sec,
+        "timer_state": timer_state,
+        "started_at": (attempt.started_at.isoformat() + "Z") if attempt else None,
+        "started_at_label": attempt.started_at.strftime("%b %d · %H:%M:%S UTC") if attempt else "Not started",
+        "completed_at": (attempt.completed_at.isoformat() + "Z") if (attempt and attempt.completed_at) else None,
+        "elapsed_seconds": initial_elapsed_sec,
+        "elapsed_hms": _format_elapsed_hms(initial_elapsed_sec),
+        "fastest_solve": fastest_payload,
+        "ctf_active": ctf_inactive_reason is None,
+        "ctf_inactive_reason": ctf_inactive_reason,
         "files": files_payload,
         "hints": hints_payload,
         "ai_assistant": {
@@ -302,6 +422,60 @@ def get_challenge_detail(
         },
         "user_score": get_entity_score(db, user, config),
     }
+
+
+@router.get("/challenges/{challenge_id}", response_class=HTMLResponse)
+def challenge_detail_page(
+    request: Request,
+    challenge_id: int,
+    user: User = Depends(require_user_page),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    if getattr(user, "must_change_password", False):
+        return RedirectResponse(url="/profile?reset=1#password-panel", status_code=302)
+
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch or (ch.is_hidden and user.role != "admin"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
+
+    kali_unlocked = _has_kali_challenge_access(request, user, config)
+    detail = _build_challenge_detail_payload(db, ch, user, config) if kali_unlocked else None
+
+    csrf_token = get_or_create_csrf_token(request)
+    response = templates.TemplateResponse(
+        request=request,
+        name="challenge_detail.html",
+        context={
+            "title": ch.title,
+            "current_user": user,
+            "config": config,
+            "kali_unlocked": kali_unlocked,
+            "challenge": detail,
+            "challenge_title": ch.title,
+            "challenge_category": ch.category,
+            "score": get_entity_score(db, user, config),
+            "csrf_token": csrf_token,
+        },
+    )
+    attach_csrf_cookie(response, csrf_token)
+    return response
+
+
+@router.get("/api/challenges/{challenge_id}")
+def get_challenge_detail(
+    request: Request,
+    challenge_id: int,
+    user: User = Depends(require_user_api),
+    db: Session = Depends(get_db),
+    config: CTFConfig = Depends(get_ctf_config),
+):
+    _require_kali_for_challenges(request, user, config)
+    ch = db.query(Challenge).filter(Challenge.id == challenge_id).first()
+    if not ch or (ch.is_hidden and user.role != "admin"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Challenge not found.")
+
+    return _build_challenge_detail_payload(db, ch, user, config)
 
 
 @router.post("/api/challenges/{challenge_id}/submit")
@@ -340,12 +514,20 @@ async def submit_flag(
         config=config,
     )
 
+    attempt = (
+        db.query(ChallengeAttempt)
+        .filter(ChallengeAttempt.challenge_id == ch.id, ChallengeAttempt.user_id == user.id)
+        .first()
+    )
+
     return {
         "correct": is_correct,
         "message": message,
         "points_awarded": awarded,
         "challenge_points": ch.points,
         "user_score": get_entity_score(db, user, config),
+        "elapsed_seconds": attempt.elapsed_seconds if (attempt and attempt.elapsed_seconds is not None) else None,
+        "elapsed_hms": _format_elapsed_hms(attempt.elapsed_seconds) if (attempt and attempt.elapsed_seconds is not None) else None,
     }
 
 

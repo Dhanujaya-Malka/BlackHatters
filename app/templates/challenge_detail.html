@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block page_id %}challenge-detail{% endblock %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="arena-shell cd-shell">
+  <a class="cd-back" href="/challenges">&#8592; Back to challenges</a>
+
+  {% if not kali_unlocked %}
+    <div class="panel" style="border-color: rgba(255, 77, 94, 0.55); background: rgba(255, 77, 94, 0.06);">
+      <div style="font-family: var(--font-mono); font-size: 0.88rem; color: #ff4d5e; font-weight: 700; margin-bottom: 6px;">
+        CHALLENGE LOCKED // KALI LINUX BROWSER REQUIRED
+      </div>
+      <div style="color: var(--muted); font-size: 0.94rem; line-height: 1.6;">
+        Open this page from a verified <strong>Kali Linux</strong> browser to view challenge details, download files, start the challenge timer, and submit flags.
+      </div>
+    </div>
+  {% else %}
+    <div class="cd-badges" id="cd-badges">
+      <span class="cd-bg">{{ challenge.category }}</span>
+      <span class="cd-bg g" id="cd-pts-badge">{{ challenge.points }} pts</span>
+      <span class="cd-bg" id="cd-solves-badge">{{ challenge.solves_count }} solve{{ '' if challenge.solves_count == 1 else 's' }}</span>
+      <span class="cd-bg">{{ 'Dynamic scoring' if challenge.is_dynamic else 'Static scoring' }}</span>
+      {% if challenge.is_hidden %}<span class="cd-bg r">Hidden</span>{% endif %}
+      {% if challenge.solved %}
+        <span class="cd-bg g" id="cd-state-badge">Solved</span>
+      {% elif challenge.is_expired %}
+        <span class="cd-bg r" id="cd-state-badge">Expired</span>
+      {% elif challenge.is_extended %}
+        <span class="cd-bg b" id="cd-state-badge">Extended 5d+</span>
+      {% endif %}
+    </div>
+
+    <div class="cd-head">
+      <div>
+        <h1>{{ challenge.title }}</h1>
+      </div>
+      <div class="stat-chip">SCORE: <strong id="cd-user-score">{{ score }}</strong> PTS</div>
+    </div>
+
+    <div class="cd-grid">
+      <!-- Left: Description, Files, Hints, AI Mentor -->
+      <div class="cd-main">
+        <div class="cd-card">
+          <h3>Description</h3>
+          <div class="cd-desc">{{ challenge.description }}</div>
+          <div class="cd-kv">
+            <span>Category</span>
+            <span class="cd-code">{{ challenge.category }}</span>
+            <span>Scoring</span>
+            <span class="cd-code">
+              {% if challenge.is_dynamic %}
+                Dynamic ({{ challenge.initial_points }} &#8594; {{ challenge.min_points }} pts)
+              {% else %}
+                Static ({{ challenge.points }} pts)
+              {% endif %}
+            </span>
+          </div>
+        </div>
+
+        {% if challenge.files %}
+          <div class="cd-card">
+            <h3>Files <em>{{ challenge.files | length }}</em></h3>
+            {% for f in challenge.files %}
+              <div class="cd-file">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/>
+                </svg>
+                <div class="cd-file-meta">
+                  <b>{{ f.name }}</b>
+                  <span>{{ f.size_kb }} KB</span>
+                </div>
+                <a class="btn btn-secondary btn-sm" href="{{ f.url }}" download>Download</a>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        {% if challenge.hints %}
+          <div class="cd-card" id="cd-hints-card">
+            <h3>Hints <em>Unlocking a hint deducts points from your total score</em></h3>
+            <div id="cd-hints-list"></div>
+          </div>
+        {% endif %}
+
+        <div class="cd-card {{ '' if challenge.ai_assistant.enabled else 'hidden' }}" id="cd-ai-card">
+          <h3 style="color: var(--green);">AI Mentor Nudge <em id="cd-ai-meta"></em></h3>
+          <div class="ai-box">
+            <div id="cd-ai-history"></div>
+            <form id="cd-ai-form" autocomplete="off">
+              <input class="cyber-input" id="cd-ai-input" maxlength="500" placeholder="Ask for a conceptual nudge (no spoilers)..." />
+              <div class="form-row" style="margin-top: 10px;">
+                <button class="btn btn-secondary btn-sm" type="submit" id="cd-ai-btn">Request AI Nudge</button>
+              </div>
+              <div class="msg" id="cd-ai-msg"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Submit Flag / Solved Banner, Open Stopwatch Timer, Points Breakdown, Expiry Countdown -->
+      <aside class="cd-side">
+        <div id="cd-flag-card"></div>
+
+        <div class="cd-card cd-timer-card" id="cd-timer-card">
+          <div class="cd-timer-head">
+            <h3>Open Timer</h3>
+            <span class="cd-tbadge {{ challenge.timer_state }}" id="cd-timer-badge">
+              {% if challenge.timer_state == 'running' %}RUNNING{% elif challenge.timer_state == 'solved' %}STOPPED · SOLVED{% else %}STOPPED · EXPIRED{% endif %}
+            </span>
+          </div>
+          <div class="cd-stopwatch" id="cd-stopwatch">{{ challenge.elapsed_hms }}</div>
+          <div class="cd-tcaption" id="cd-timer-caption">
+            {% if challenge.timer_state == 'running' %}
+              Counting from 00:00:00 since first open — stops on solve or expiry.
+            {% elif challenge.timer_state == 'solved' %}
+              Timer stopped when challenge was solved.
+            {% else %}
+              Submissions closed — timer frozen at expiry.
+            {% endif %}
+          </div>
+          <div class="cd-speed-rows">
+            <div class="cd-row"><span>Opened at</span><b id="cd-started-label">{{ challenge.started_at_label }}</b></div>
+            <div class="cd-row">
+              <span>Fastest solve</span>
+              <b id="cd-fastest-label">
+                {% if challenge.fastest_solve %}
+                  {{ challenge.fastest_solve.username }} · {{ challenge.fastest_solve.elapsed_hms }}
+                {% else %}
+                  No timed solve yet
+                {% endif %}
+              </b>
+            </div>
+            <div class="cd-row"><span>First/Fastest bonus</span><b class="cd-soon">Coming soon</b></div>
+          </div>
+        </div>
+
+        <div class="cd-card" id="cd-pts-card">
+          <h3>Points</h3>
+          <div class="cd-row"><span>Challenge worth</span><b id="cd-worth-val">{{ (challenge.awarded_points if (challenge.solved and challenge.awarded_points is not none) else challenge.points) }} pts</b></div>
+          <div class="cd-row"><span>Hints unlocked</span><b id="cd-hints-spent">{{ ('−' ~ challenge.hints_spent ~ ' pts') if challenge.hints_spent > 0 else '0' }}</b></div>
+          <div class="cd-row {% if challenge.ai_spent <= 0 %}hidden{% endif %}" id="cd-ai-spent-row"><span>AI Mentor nudges</span><b id="cd-ai-spent">−{{ challenge.ai_spent }} pts</b></div>
+          <div class="cd-row total"><span>Net challenge pts</span><b id="cd-net-val">{{ challenge.net_points }} pts</b></div>
+        </div>
+
+        {% if challenge.expires_at %}
+          <div class="cd-card cd-exp-card">
+            <div
+              class="ex"
+              id="cd-exp-strip"
+              data-exp="{{ challenge.expires_at }}"
+              data-created="{{ challenge.created_at or '' }}"
+              data-ext="{{ '1' if challenge.is_extended else '0' }}"
+              data-solved="{{ '1' if challenge.solved else '0' }}"
+            ></div>
+          </div>
+        {% endif %}
+      </aside>
+    </div>
+
+    <script id="cd-seed" type="application/json">{{ challenge | tojson }}</script>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/challenge_detail.js?v=20261212a"></script>
+{% endblock %}

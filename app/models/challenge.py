@@ -34,6 +34,7 @@ class Challenge(Base):
     solves = relationship("Solve", back_populates="challenge", cascade="all, delete-orphan")
     submissions = relationship("Submission", back_populates="challenge", cascade="all, delete-orphan")
     ai_hints = relationship("AIHintLog", back_populates="challenge", cascade="all, delete-orphan")
+    attempts = relationship("ChallengeAttempt", back_populates="challenge", cascade="all, delete-orphan")
 
 
 class ChallengeFile(Base):
@@ -132,4 +133,24 @@ class UserChallengeExtension(Base):
 
     __table_args__ = (
         UniqueConstraint("user_id", "challenge_id", name="uq_user_chal_ext"),
+    )
+
+
+class ChallengeAttempt(Base):
+    """Records when a user first opened a challenge and when they solved it (for speed/time tracking)."""
+    __tablename__ = "challenge_attempts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    challenge_id = Column(Integer, ForeignKey("challenges.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=True, index=True)
+    started_at = Column(DateTime, default=utcnow, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+    elapsed_seconds = Column(Integer, nullable=True)
+
+    challenge = relationship("Challenge", back_populates="attempts")
+    user = relationship("User")
+
+    __table_args__ = (
+        UniqueConstraint("challenge_id", "user_id", name="uq_attempt_challenge_user"),
     )
