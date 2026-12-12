@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import relationship
 from app.database import Base
 from app.models.user import utcnow
@@ -67,4 +67,26 @@ class UpcomingEvent(Base):
     filled_spots = Column(Integer, default=0, nullable=False)
     team_slots_json = Column(Text, nullable=True)
     allow_registration = Column(Boolean, default=True, nullable=False)
+    entry_fee_lkr = Column(Integer, default=0, nullable=False)
+    min_players = Column(Integer, default=0, nullable=False)
+    registration_note = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    registrations = relationship("EventRegistration", back_populates="event", cascade="all, delete-orphan")
+
+
+class EventRegistration(Base):
+    """Persists player registrations for upcoming CTF events."""
+    __tablename__ = "event_registrations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_id = Column(Integer, ForeignKey("upcoming_events.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    event = relationship("UpcomingEvent", back_populates="registrations")
+    user = relationship("User")
+
+    __table_args__ = (
+        UniqueConstraint("event_id", "user_id", name="uq_event_reg_user"),
+    )

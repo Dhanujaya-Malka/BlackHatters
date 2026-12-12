@@ -63,6 +63,13 @@ if "ctf_config" in _insp.get_table_names():
     if "require_kali_for_challenges" not in _cfg_cols:
         with engine.begin() as _conn:
             _conn.execute(_sa_text("ALTER TABLE ctf_config ADD COLUMN require_kali_for_challenges BOOLEAN NOT NULL DEFAULT TRUE"))
+if "upcoming_events" in _insp.get_table_names():
+    _ev_cols = {c["name"] for c in _insp.get_columns("upcoming_events")}
+    if "entry_fee_lkr" not in _ev_cols:
+        with engine.begin() as _conn:
+            _conn.execute(_sa_text("ALTER TABLE upcoming_events ADD COLUMN entry_fee_lkr INTEGER NOT NULL DEFAULT 0"))
+            _conn.execute(_sa_text("ALTER TABLE upcoming_events ADD COLUMN min_players INTEGER NOT NULL DEFAULT 0"))
+            _conn.execute(_sa_text("ALTER TABLE upcoming_events ADD COLUMN registration_note TEXT"))
 
 app = FastAPI(
     title=settings.APP_NAME,

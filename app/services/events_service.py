@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import List, Optional
@@ -11,6 +12,18 @@ from app.models import UpcomingEvent
 EVENT_POSTER_DIR = Path("app/static/uploads/events")
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_POSTER_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+def normalize_countdown_iso(raw: str) -> str:
+    """Normalize date/datetime strings (including accidental YYYY-DD-MM) into valid YYYY-MM-DDTHH:MM:SS."""
+    val = (raw or "").strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?", val)
+    if m:
+        yr, p1, p2, hh, mm, ss = int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4), m.group(5), m.group(6) or "00"
+        if p1 > 12 and 1 <= p2 <= 12:
+            p1, p2 = p2, p1
+        return f"{yr:04d}-{p1:02d}-{p2:02d}T{hh}:{mm}:{ss}"
+    return val[:40]
 
 
 def ensure_default_events(db: Session) -> List[UpcomingEvent]:
@@ -42,9 +55,11 @@ def ensure_default_events(db: Session) -> List[UpcomingEvent]:
             countdown_iso="2026-12-20T19:00:00",
             image_url=None,
             total_spots=60,
-            filled_spots=38,
+            filled_spots=0,
             team_slots_json=None,
             allow_registration=True,
+            entry_fee_lkr=0,
+            min_players=0,
         ),
     ]
     db.add_all(defaults)

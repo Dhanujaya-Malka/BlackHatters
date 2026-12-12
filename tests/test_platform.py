@@ -995,3 +995,81 @@ def test_admin_bulk_challenge_expiry(client):
     assert client.get(f"/api/admin/challenges/{ids[0]}").json()["expires_at"] == ""
 
 
+def test_upcoming_event_fee_min_players_and_registration(client):
+    _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+
+    # Create event with fee, minimum players, 0 filled spots, and swapped DD/MM ISO string
+    res = client.post(
+        "/api/admin/events",
+        data={
+            "title": "Paid CTF 2026",
+            "description": "Competitive paid CTF event",
+            "badge_text": "Hosted by Black Hatters",
+            "is_hosted": "true",
+            "event_date_label": "Dec 15, 2026 · 18:00",
+            "countdown_iso": "2026-15-12T18:00:00",
+            "filled_spots": "0",
+            "total_spots": "60",
+            "allow_registration": "true",
+            "entry_fee_lkr": "300",
+            "min_players": "10",
+            "registration_note": "Minimum 10 players required to launch event.",
+        },
+        headers={"X-CSRF-Token": csrf_adm},
+    )
+    assert res.status_code == 200, res.text
+    ev_id = res.json()["id"]
+
+    # Verify Admin state normalizes swapped date and preserves fee / min players / 0 spots
+    adm_state = client.get("/api/admin/state").json()
+    ev_row = next(e for e in adm_state["ev"] if e["id"] == ev_id)
+    assert ev_row["iso"] == "2026-12-15T18:00:00"
+    assert ev_row["fee"] == 300
+    assert ev_row["minp"] == 10
+    assert ev_row["s"] == 0
+
+    with TestClient(app) as pclient:
+        p_csrf = register_and_login(pclient, "evt_player")
+        alerts_html = pclient.get("/alerts").text
+        assert "Entry fee: Rs. 300/=" in alerts_html
+        assert "Min 10 players required (0/10)" in alerts_html
+        assert 'data-t="2026-12-15T18:00:00"' in alerts_html
+        assert "0<small>of 60 spots</small>" in alerts_html
+
+        # Register via API and verify idempotency
+        reg1 = pclient.post(f"/api/events/{ev_id}/register", headers={"X-CSRF-Token": p_csrf})
+        assert reg1.status_code == 200, reg1.text
+        d1 = reg1.json()
+        assert d1["is_registered"] is True
+        assert d1["filled_spots"] == 1
+        assert d1["registrants"] == ["evt_player"]
+
+        reg_dup = pclient.post(f"/api/events/{ev_id}/register", headers={"X-CSRF-Token": p_csrf})
+        assert reg_dup.status_code == 200
+        assert reg_dup.json()["filled_spots"] == 1
+
+        # Admin sees registrant (re-login because register_and_login uses an admin session internally)
+        _, csrf_adm = login_user(client, "admin", "AdminPass123!")
+        regs_res = client.get(f"/api/admin/events/{ev_id}/registrations")
+        assert regs_res.status_code == 200
+        regs_list = regs_res.json()["registrations"]
+        assert len(regs_list) == 1 and regs_list[0]["username"] == "evt_player"
+        reg_id = regs_list[0]["id"]
+
+        # Withdraw via player API
+        unreg = pclient.delete(f"/api/events/{ev_id}/register", headers={"X-CSRF-Token": p_csrf})
+        assert unreg.status_code == 200
+        assert unreg.json()["is_registered"] is False
+        assert unreg.json()["filled_spots"] == 0
+
+        # Re-register and let Admin remove registrant
+        assert pclient.post(f"/api/events/{ev_id}/register", headers={"X-CSRF-Token": p_csrf}).json()["filled_spots"] == 1
+        rm = client.delete(
+            f"/api/admin/events/{ev_id}/registrations/{reg_id}",
+            headers={"X-CSRF-Token": csrf_adm},
+        )
+        assert rm.status_code == 200
+        assert rm.json()["filled_spots"] == 0
+
+
+

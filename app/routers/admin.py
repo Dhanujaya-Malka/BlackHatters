@@ -19,6 +19,7 @@ from app.models import (
     ChallengeFile,
     ChallengeSubmission,
     ChallengeSubmissionFile,
+    EventRegistration,
     Hint,
     LoginLog,
     Notification,
@@ -38,6 +39,7 @@ from app.services.email_service import format_suspension_message, send_suspensio
 from app.services.events_service import (
     delete_event_poster,
     ensure_default_events,
+    normalize_countdown_iso,
     save_event_poster,
 )
 from app.services.file_service import delete_stored_file, safe_resolve_upload_path, validate_and_save_upload
@@ -242,6 +244,11 @@ def _build_admin_state(db: Session, config: CTFConfig, admin: User) -> dict:
         else:
             reviewed_subs.append(item)
 
+    ev_regs_all = db.query(EventRegistration).order_by(EventRegistration.id.asc()).all()
+    ev_reg_count = {}
+    for er in ev_regs_all:
+        ev_reg_count[er.event_id] = ev_reg_count.get(er.event_id, 0) + 1
+
     ev_items = []
     for ev in upcoming_events:
         try:
@@ -258,12 +265,16 @@ def _build_admin_state(db: Session, config: CTFConfig, admin: User) -> dict:
             "type": "own" if ev.is_hosted else "ext",
             "is_hosted": bool(ev.is_hosted),
             "d": ev.event_date_label,
-            "iso": ev.countdown_iso,
+            "iso": normalize_countdown_iso(ev.countdown_iso),
             "s": ev.filled_spots,
             "cap": ev.total_spots,
             "slots": [str(x) for x in slots],
             "img": ev.image_url or "",
             "reg": bool(ev.allow_registration),
+            "fee": int(getattr(ev, "entry_fee_lkr", 0) or 0),
+            "minp": int(getattr(ev, "min_players", 0) or 0),
+            "note": getattr(ev, "registration_note", None) or "",
+            "reg_count": ev_reg_count.get(ev.id, 0),
         })
 
     us_items = []
@@ -1482,6 +1493,9 @@ async def api_admin_create_event(
     filled_spots: int = Form(0),
     team_slots: str = Form(""),
     allow_registration: bool = Form(True),
+    entry_fee_lkr: int = Form(0),
+    min_players: int = Form(0),
+    registration_note: str = Form(""),
     image: Optional[UploadFile] = File(None),
     admin: User = Depends(require_admin_api),
     db: Session = Depends(get_db),
@@ -1497,12 +1511,15 @@ async def api_admin_create_event(
         badge_text=badge_text.strip()[:100] or ("Hosted by Black Hatters" if is_hosted else "Organized by another campus"),
         is_hosted=is_hosted,
         event_date_label=event_date_label.strip()[:100],
-        countdown_iso=countdown_iso.strip()[:40],
+        countdown_iso=normalize_countdown_iso(countdown_iso),
         image_url=image_url,
         total_spots=max(1, total_spots),
         filled_spots=max(0, min(filled_spots, max(1, total_spots))),
         team_slots_json=_parse_team_slots(team_slots),
         allow_registration=allow_registration,
+        entry_fee_lkr=max(0, entry_fee_lkr),
+        min_players=max(0, min_players),
+        registration_note=registration_note.strip()[:1000] or None,
     )
     db.add(ev)
     db.commit()
@@ -1523,6 +1540,9 @@ async def api_admin_update_event(
     filled_spots: int = Form(0),
     team_slots: str = Form(""),
     allow_registration: bool = Form(True),
+    entry_fee_lkr: int = Form(0),
+    min_players: int = Form(0),
+    registration_note: str = Form(""),
     remove_image: bool = Form(False),
     image: Optional[UploadFile] = File(None),
     admin: User = Depends(require_admin_api),
@@ -1545,13 +1565,73 @@ async def api_admin_update_event(
     ev.badge_text = badge_text.strip()[:100] or ("Hosted by Black Hatters" if is_hosted else "Organized by another campus")
     ev.is_hosted = is_hosted
     ev.event_date_label = event_date_label.strip()[:100]
-    ev.countdown_iso = countdown_iso.strip()[:40]
+    ev.countdown_iso = normalize_countdown_iso(countdown_iso)
     ev.total_spots = max(1, total_spots)
     ev.filled_spots = max(0, min(filled_spots, ev.total_spots))
     ev.team_slots_json = _parse_team_slots(team_slots)
     ev.allow_registration = allow_registration
+    ev.entry_fee_lkr = max(0, entry_fee_lkr)
+    ev.min_players = max(0, min_players)
+    ev.registration_note = registration_note.strip()[:1000] or None
     db.commit()
     return {"ok": True, "id": ev.id}
+
+
+@router.get("/api/admin/events/{event_id}/registrations")
+def api_admin_event_registrations(
+    event_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+):
+    ev = db.query(UpcomingEvent).filter(UpcomingEvent.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    regs = (
+        db.query(EventRegistration)
+        .filter(EventRegistration.event_id == event_id)
+        .order_by(EventRegistration.created_at.asc())
+        .all()
+    )
+    return {
+        "event_id": ev.id,
+        "title": ev.title,
+        "entry_fee_lkr": int(getattr(ev, "entry_fee_lkr", 0) or 0),
+        "min_players": int(getattr(ev, "min_players", 0) or 0),
+        "filled_spots": ev.filled_spots,
+        "total_spots": ev.total_spots,
+        "registrations": [
+            {
+                "id": r.id,
+                "user_id": r.user_id,
+                "username": r.user.username if r.user else f"User #{r.user_id}",
+                "email": r.user.email if r.user else "",
+                "created_at": r.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+            }
+            for r in regs
+        ],
+    }
+
+
+@router.delete("/api/admin/events/{event_id}/registrations/{reg_id}")
+async def api_admin_remove_event_registration(
+    event_id: int,
+    reg_id: int,
+    admin: User = Depends(require_admin_api),
+    db: Session = Depends(get_db),
+    _: None = Depends(enforce_csrf),
+):
+    ev = db.query(UpcomingEvent).filter(UpcomingEvent.id == event_id).first()
+    reg = (
+        db.query(EventRegistration)
+        .filter(EventRegistration.id == reg_id, EventRegistration.event_id == event_id)
+        .first()
+    )
+    if not ev or not reg:
+        raise HTTPException(status_code=404, detail="Registration not found.")
+    db.delete(reg)
+    ev.filled_spots = max(0, ev.filled_spots - 1)
+    db.commit()
+    return {"ok": True, "filled_spots": ev.filled_spots}
 
 
 @router.delete("/api/admin/events/{event_id}")

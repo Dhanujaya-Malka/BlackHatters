@@ -427,20 +427,28 @@
     const evs = S.data.ev || [];
     return (
       hd("ev", '<button type="button" class="b p" data-a="enew">New event</button>') +
-      `<div class="tw"><table><thead><tr><th>Event</th><th>Type</th><th>Date line</th><th>Spots</th><th>Team / Members</th><th></th></tr></thead><tbody>` +
+      `<div class="tw"><table><thead><tr><th>Event</th><th>Type</th><th>Date line</th><th>Fee / Min</th><th>Spots</th><th>Team / Members</th><th></th></tr></thead><tbody>` +
       (evs.length
         ? evs
-            .map(
-              (e) =>
+            .map((e) => {
+              const feeTxt = e.fee > 0 ? `Rs. ${e.fee}/=` : "Free";
+              const minTxt = e.minp > 0 ? ` · Min ${e.minp}` : "";
+              return (
                 `<tr><td><b>${E(e.t)}</b></td>` +
                 `<td>${e.type === "own" ? badge("Our CTF", "ok") : badge("Other campus", "info")}</td>` +
                 `<td class="m">${E(e.d)}</td>` +
+                `<td class="m">${E(feeTxt)}${E(minTxt)}</td>` +
                 `<td class="n">${e.s} / ${e.cap}</td>` +
                 `<td class="m">${(e.slots || []).length ? E(e.slots.join(", ")) : "Open"}</td>` +
-                `<td class="ac"><button type="button" class="b s" data-a="eed" data-i="${e.id}">Edit</button><button type="button" class="b s d" data-a="edel" data-i="${e.id}">Delete</button></td></tr>`
-            )
+                `<td class="ac">` +
+                `<button type="button" class="b s" data-a="evregs" data-i="${e.id}">Regs (${e.reg_count || 0})</button>` +
+                `<button type="button" class="b s" data-a="eed" data-i="${e.id}">Edit</button>` +
+                `<button type="button" class="b s d" data-a="edel" data-i="${e.id}">Delete</button>` +
+                `</td></tr>`
+              );
+            })
             .join("")
-        : '<tr><td colspan="6" class="empty">No upcoming events configured.</td></tr>') +
+        : '<tr><td colspan="7" class="empty">No upcoming events configured.</td></tr>') +
       `</tbody></table></div>`
     );
   };
@@ -887,23 +895,65 @@
     };
   }
 
+  function toDatetimeLocalVal(raw) {
+    const text = String(raw || "").trim();
+    const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+    if (!m) return "2026-12-20T19:00";
+    let mon = Number(m[2]);
+    let day = Number(m[3]);
+    if (mon > 12 && day >= 1 && day <= 12) {
+      const tmp = day;
+      day = mon;
+      mon = tmp;
+    }
+    return `${m[1]}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}T${m[4] || "00"}:${m[5] || "00"}`;
+  }
+
+  function formatEventDateLabel(dtLocal) {
+    const m = String(dtLocal || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!m) return "";
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const mon = months[Math.max(0, Math.min(11, Number(m[2]) - 1))] || "Dec";
+    return `${mon} ${Number(m[3])}, ${m[1]} · ${m[4]}:${m[5]}`;
+  }
+
+  function bindEvFormHelpers() {
+    const picker = $("ev-iso-picker");
+    const dlInp = document.querySelector('#mf input[name="dl"]');
+    if (!picker || !dlInp) return;
+    let dlDirty = false;
+    dlInp.addEventListener("input", () => {
+      dlDirty = true;
+    });
+    picker.addEventListener("change", () => {
+      const formatted = formatEventDateLabel(picker.value);
+      if (formatted && !dlDirty) dlInp.value = formatted;
+    });
+  }
+
   function evForm(e) {
     e = e || {};
     const typeVal = e.is_hosted === false ? "ext" : "own";
     const slotsStr = (e.slots || []).join(", ");
+    const pickerVal = toDatetimeLocalVal(e.iso || "2026-12-20T19:00:00");
     return (
       `<div class="fl">` +
       fld("Event type", `<select name="ty"><option value="own"${typeVal === "own" ? " selected" : ""}>Hosted by Black Hatters (our CTF)</option><option value="ext"${typeVal === "ext" ? " selected" : ""}>Organized by another campus</option></select>`) +
       fld("Event title", inp("t", e.t, "e.g. Black Hatters CTF 2.0")) +
       fld("Description", `<textarea name="d" placeholder="Short event summary">${E(e.desc || "")}</textarea>`) +
       `<div class="fl c2">` +
-      fld("Display date line", inp("dl", e.d || "Dec 20, 2026 · 19:00 UTC", "Dec 20, 2026 · 19:00 UTC")) +
-      fld("Countdown target (ISO)", inp("iso", e.iso || "2026-12-20T19:00:00", "2026-12-20T19:00:00")) +
+      fld("Countdown date & time", `<input type="datetime-local" name="iso" id="ev-iso-picker" value="${E(pickerVal)}" required>`) +
+      fld("Display date line", inp("dl", e.d || "Dec 20, 2026 · 19:00", "Dec 20, 2026 · 19:00")) +
       `</div>` +
       `<div class="fl c2">` +
       fld("Filled spots", inp("s", e.s != null ? e.s : 0, "0", "number")) +
       fld("Total spots", inp("cap", e.cap != null ? e.cap : 60, "60", "number")) +
       `</div>` +
+      `<div class="fl c2">` +
+      fld("Entry fee (LKR, 0 = Free)", inp("fee", e.fee != null ? e.fee : 0, "300", "number")) +
+      fld("Minimum players (0 = none)", inp("minp", e.minp != null ? e.minp : 0, "10", "number")) +
+      `</div>` +
+      fld("Registration popup note (optional)", inp("note", e.note || "", "e.g. Event proceeds only if at least 10 players register.")) +
       fld("Team members (comma separated, optional)", inp("tm", slotsStr, "DhanuX, Castiel")) +
       fld("Poster image (optional)", '<input type="file" name="po" accept="image/*">') +
       (e.img ? `<label class="chk"><input type="checkbox" name="rmimg"> Remove existing poster image</label>` : "") +
@@ -1232,16 +1282,21 @@
         }
         const fd = new FormData();
         const isOwn = f.get("ty") === "own";
+        const isoRaw = String(f.get("iso") || "2026-12-20T19:00").trim();
+        const isoFull = isoRaw.length === 16 ? `${isoRaw}:00` : isoRaw;
         fd.append("title", t);
         fd.append("description", desc);
         fd.append("badge_text", isOwn ? "Hosted by Black Hatters" : "Organized by another campus");
         fd.append("is_hosted", isOwn ? "true" : "false");
-        fd.append("event_date_label", f.get("dl") || "Dec 20, 2026 · 19:00 UTC");
-        fd.append("countdown_iso", f.get("iso") || "2026-12-20T19:00:00");
+        fd.append("event_date_label", f.get("dl") || formatEventDateLabel(isoRaw) || "Dec 20, 2026 · 19:00");
+        fd.append("countdown_iso", isoFull);
         fd.append("filled_spots", f.get("s") || "0");
         fd.append("total_spots", f.get("cap") || "60");
         fd.append("team_slots", f.get("tm") || "");
         fd.append("allow_registration", f.get("reg") ? "true" : "false");
+        fd.append("entry_fee_lkr", f.get("fee") || "0");
+        fd.append("min_players", f.get("minp") || "0");
+        fd.append("registration_note", (f.get("note") || "").trim());
         const po = f.get("po");
         if (po && po.size > 0) fd.append("image", po);
         await apiFetch("/api/admin/events", { method: "POST", body: fd });
@@ -1249,6 +1304,7 @@
         await refreshState();
         toast("Event created");
       });
+      bindEvFormHelpers();
     },
 
     eed: (id) => {
@@ -1257,16 +1313,21 @@
       modal("Edit event", evForm(ev), "Save changes", async (f) => {
         const fd = new FormData();
         const isOwn = f.get("ty") === "own";
+        const isoRaw = String(f.get("iso") || ev.iso || "").trim();
+        const isoFull = isoRaw.length === 16 ? `${isoRaw}:00` : isoRaw;
         fd.append("title", (f.get("t") || ev.t).trim());
         fd.append("description", (f.get("d") || ev.desc || "").trim());
         fd.append("badge_text", isOwn ? "Hosted by Black Hatters" : "Organized by another campus");
         fd.append("is_hosted", isOwn ? "true" : "false");
         fd.append("event_date_label", f.get("dl") || ev.d);
-        fd.append("countdown_iso", f.get("iso") || ev.iso);
+        fd.append("countdown_iso", isoFull || ev.iso);
         fd.append("filled_spots", f.get("s") || "0");
         fd.append("total_spots", f.get("cap") || "60");
         fd.append("team_slots", f.get("tm") || "");
         fd.append("allow_registration", f.get("reg") ? "true" : "false");
+        fd.append("entry_fee_lkr", f.get("fee") || "0");
+        fd.append("min_players", f.get("minp") || "0");
+        fd.append("registration_note", (f.get("note") || "").trim());
         fd.append("remove_image", f.get("rmimg") ? "true" : "false");
         const po = f.get("po");
         if (po && po.size > 0) fd.append("image", po);
@@ -1275,6 +1336,57 @@
         await refreshState();
         toast("Event updated");
       });
+      bindEvFormHelpers();
+    },
+
+    evregs: async (id) => {
+      const data = await apiFetch(`/api/admin/events/${id}/registrations`, { method: "GET" });
+      const regs = data.registrations || [];
+      const feeTxt = data.entry_fee_lkr > 0 ? `Rs. ${data.entry_fee_lkr}/=` : "Free";
+      const minTxt = data.min_players > 0 ? `${data.filled_spots}/${data.min_players} minimum` : "No minimum";
+      const body =
+        `<div class="fl">` +
+        `<div class="m" id="ev-reg-sum">Spots: <b>${data.filled_spots} / ${data.total_spots}</b> · Entry fee: <b>${E(feeTxt)}</b> · Minimum check: <b>${E(minTxt)}</b></div>` +
+        `<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th>Email</th><th>Joined</th><th></th></tr></thead><tbody id="ev-reg-tbody">` +
+        (regs.length
+          ? regs
+              .map(
+                (r, idx) =>
+                  `<tr data-reg-row="${r.id}"><td>${idx + 1}</td><td><b>${E(r.username)}</b></td><td class="m">${E(r.email)}</td><td class="m">${E(r.created_at)}</td>` +
+                  `<td class="ac"><button type="button" class="b s d ev-rm-reg" data-rid="${r.id}">Remove</button></td></tr>`
+              )
+              .join("")
+          : '<tr><td colspan="5" class="empty">No players registered yet.</td></tr>') +
+        `</tbody></table></div></div>`;
+      modal(`Registrations — ${data.title}`, body, "Close", null, false, true);
+      const tbody = $("ev-reg-tbody");
+      if (tbody) {
+        tbody.addEventListener("click", async (e) => {
+          const btn = e.target.closest(".ev-rm-reg");
+          if (!btn) return;
+          const rid = btn.dataset.rid;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch(`/api/admin/events/${id}/registrations/${rid}`, { method: "DELETE" });
+            const row = tbody.querySelector(`tr[data-reg-row="${rid}"]`);
+            if (row) row.remove();
+            if (!tbody.querySelector("tr")) {
+              tbody.innerHTML = '<tr><td colspan="5" class="empty">No players registered yet.</td></tr>';
+            }
+            const sum = $("ev-reg-sum");
+            if (sum) {
+              const newMinTxt = data.min_players > 0 ? `${res.filled_spots}/${data.min_players} minimum` : "No minimum";
+              sum.innerHTML = `Spots: <b>${res.filled_spots} / ${data.total_spots}</b> · Entry fee: <b>${E(feeTxt)}</b> · Minimum check: <b>${E(newMinTxt)}</b>`;
+            }
+            addLog(`Removed registration #${rid} from event #${id}`);
+            await refreshState();
+            toast("Registration removed");
+          } catch (err) {
+            btn.disabled = false;
+            toast(err.message || "Failed to remove registration", true);
+          }
+        });
+      }
     },
 
     edel: (id) => {

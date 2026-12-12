@@ -68,6 +68,14 @@ def init_db():
                 conn.execute(text("ALTER TABLE challenges ADD COLUMN expires_at TIMESTAMP"))
                 conn.execute(text("UPDATE challenges SET expires_at = :exp WHERE expires_at IS NULL"), {"exp": default_exp})
             print("[+] Migrated challenges: added expires_at (+15 days for existing challenges).")
+    if "upcoming_events" in insp.get_table_names():
+        ecols = {c["name"] for c in insp.get_columns("upcoming_events")}
+        if "entry_fee_lkr" not in ecols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE upcoming_events ADD COLUMN entry_fee_lkr INTEGER NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE upcoming_events ADD COLUMN min_players INTEGER NOT NULL DEFAULT 0"))
+                conn.execute(text("ALTER TABLE upcoming_events ADD COLUMN registration_note TEXT"))
+            print("[+] Migrated upcoming_events: added fee, min_players, registration_note columns.")
     print("[+] Database tables ready.")
 
     db = SessionLocal()

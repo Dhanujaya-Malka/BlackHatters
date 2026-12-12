@@ -9,7 +9,7 @@ from app.models.challenge import (
     UserChallengeExtension,
 )
 from app.models.submission import Submission, Solve
-from app.models.config import CTFConfig, AIHintLog, UpcomingEvent
+from app.models.config import CTFConfig, AIHintLog, UpcomingEvent, EventRegistration
 from app.models.notification import Notification, NotificationRead
 
 __all__ = [
@@ -32,6 +32,7 @@ __all__ = [
     "CTFConfig",
     "AIHintLog",
     "UpcomingEvent",
+    "EventRegistration",
     "Notification",
     "NotificationRead",
 ]

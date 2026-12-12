@@ -9,9 +9,30 @@
   const groupsEl = document.getElementById("alerts-groups");
 
   /* 1. Live Event Countdowns */
+  function parseCountdownTarget(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return NaN;
+    const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+      let month = Number(m[2]);
+      let day = Number(m[3]);
+      if (month > 12 && day >= 1 && day <= 12) {
+        const swapped = day;
+        day = month;
+        month = swapped;
+      }
+      const normalized =
+        `${m[1]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` +
+        `T${m[4] || "00"}:${m[5] || "00"}:${m[6] || "00"}`;
+      return new Date(normalized).getTime();
+    }
+    return new Date(text).getTime();
+  }
+
   function updateCountdowns() {
     document.querySelectorAll(".ev-cd[data-t]").forEach((el) => {
-      const s = Math.max(0, Math.floor((new Date(el.dataset.t).getTime() - Date.now()) / 1000));
+      const ts = parseCountdownTarget(el.dataset.t);
+      const s = Number.isFinite(ts) ? Math.max(0, Math.floor((ts - Date.now()) / 1000)) : 0;
       const parts = [
         ["Days", Math.floor(s / 86400)],
         ["Hours", Math.floor((s % 86400) / 3600)],
@@ -33,39 +54,238 @@
     if (BH && BH.onCleanup) BH.onCleanup(() => clearInterval(cdTimer));
   }
 
-  /* 2. Black Hatters CTF Event Spot Toggle */
-  const regBtn = document.getElementById("ev-reg-btn");
-  if (regBtn) {
-    let spotsTaken = 38;
-    const cap = 60;
-    let isReg = false;
-    const stackCols = ["#1f9d63", "#5b6cff", "#d14b64", "#a05bd6", "#d08a2e"];
-    const stackNames = ["D", "C", "A", "Y", "G"];
+  /* 2. Real Event Registration & Confirmation Popup */
+  const stackCols = ["#1f9d63", "#5b6cff", "#d14b64", "#a05bd6", "#d08a2e"];
 
-    function renderEventReg() {
-      const rc = document.getElementById("ev-rc");
-      const pbar = document.getElementById("ev-pbar");
-      const left = document.getElementById("ev-left");
-      const stack = document.getElementById("ev-stack");
-      if (rc) rc.innerHTML = `${spotsTaken}<small>of ${cap} spots</small>`;
-      if (pbar) pbar.style.width = `${Math.round((spotsTaken / cap) * 100)}%`;
-      if (left) left.textContent = `${cap - spotsTaken} spots left`;
-      if (stack) {
+  function parseRegistrants(raw) {
+    try {
+      const parsed = JSON.parse(raw || "[]");
+      return Array.isArray(parsed) ? parsed.map((x) => String(x || "")) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function renderEventCard(card) {
+    const filled = Math.max(0, Number(card.dataset.filled || 0) || 0);
+    const total = Math.max(1, Number(card.dataset.total || 1) || 1);
+    const minp = Math.max(0, Number(card.dataset.minp || 0) || 0);
+    const isReg = card.dataset.reg === "1";
+    const left = Math.max(0, total - filled);
+    const pct = Math.min(100, Math.round((filled / total) * 100));
+    const hasTeamSlots = Boolean(card.querySelector(".ev-slots"));
+    const registrants = parseRegistrants(card.dataset.registrants);
+
+    const rc = card.querySelector(".ev-rc");
+    const pbar = card.querySelector(".ev-pbar");
+    const leftEl = card.querySelector(".ev-left");
+    const stack = card.querySelector(".ev-stack");
+    const minBadge = card.querySelector(".ev-pill.min");
+    const regBtn = card.querySelector("[data-ev-reg]");
+
+    if (rc) rc.innerHTML = `${filled}<small>of ${total} ${hasTeamSlots ? "team spots filled" : "spots"}</small>`;
+    if (pbar) pbar.style.width = `${pct}%`;
+    if (leftEl) leftEl.textContent = `${left} ${left === 1 ? "spot" : "spots"} left`;
+    if (minBadge && minp > 0) {
+      const met = filled >= minp;
+      minBadge.classList.toggle("met", met);
+      minBadge.textContent = met
+        ? `Minimum ${minp} players reached (${filled}/${minp}) ✓`
+        : `Min ${minp} players required (${filled}/${minp})`;
+    }
+    if (stack) {
+      if (registrants.length === 0) {
+        stack.innerHTML = "";
+      } else {
+        const shown = registrants.slice(0, 5);
+        const extra = registrants.length - shown.length;
         stack.innerHTML =
-          stackNames
-            .map((ch, idx) => `<span style="background:${stackCols[idx]}">${ch}</span>`)
-            .join("") + `<span class="more">+${spotsTaken - 5}</span>`;
+          shown
+            .map(
+              (name, idx) =>
+                `<span title="${name.replace(/"/g, "&quot;")}" style="background:${stackCols[idx % stackCols.length]}">${(name[0] || "?").toUpperCase()}</span>`
+            )
+            .join("") + (extra > 0 ? `<span class="more">+${extra}</span>` : "");
       }
-      regBtn.textContent = isReg ? "You are registered" : "Register now";
-      regBtn.className = `ev-reg${isReg ? " done" : ""}`;
+    }
+    if (regBtn) {
+      if (isReg) {
+        regBtn.textContent = "Registered ✓";
+        regBtn.className = "ev-reg done";
+        regBtn.disabled = false;
+      } else if (left <= 0) {
+        regBtn.textContent = "Full";
+        regBtn.className = "ev-reg";
+        regBtn.disabled = true;
+      } else {
+        regBtn.textContent = "Register now";
+        regBtn.className = "ev-reg";
+        regBtn.disabled = false;
+      }
+    }
+  }
+
+  document.querySelectorAll(".ev[data-event-id]").forEach(renderEventCard);
+
+  const regModal = document.getElementById("ev-reg-modal");
+  if (regModal) {
+    const mTitle = document.getElementById("ev-m-title");
+    const mDate = document.getElementById("ev-m-date");
+    const mDetails = document.getElementById("ev-m-details");
+    const mAgreeWrap = document.getElementById("ev-m-agree-wrap");
+    const mAgree = document.getElementById("ev-m-agree");
+    const mAgreeText = document.getElementById("ev-m-agree-text");
+    const mErr = document.getElementById("ev-m-err");
+    const mConfirm = document.getElementById("ev-m-confirm");
+    const mCancel = document.getElementById("ev-m-cancel");
+    const mClose = document.getElementById("ev-m-close");
+    let activeCard = null;
+    let busy = false;
+
+    function showErr(msg) {
+      if (!mErr) return;
+      if (msg) {
+        mErr.textContent = msg;
+        mErr.hidden = false;
+      } else {
+        mErr.textContent = "";
+        mErr.hidden = true;
+      }
     }
 
-    regBtn.addEventListener("click", () => {
-      isReg = !isReg;
-      spotsTaken += isReg ? 1 : -1;
-      renderEventReg();
+    function escModal(v) {
+      const d = document.createElement("div");
+      d.textContent = String(v == null ? "" : v);
+      return d.innerHTML;
+    }
+
+    function closeModal() {
+      regModal.classList.remove("open");
+      regModal.setAttribute("aria-hidden", "true");
+      activeCard = null;
+      busy = false;
+      showErr("");
+    }
+
+    function openModal(card) {
+      activeCard = card;
+      const isReg = card.dataset.reg === "1";
+      const fee = Math.max(0, Number(card.dataset.fee || 0) || 0);
+      const minp = Math.max(0, Number(card.dataset.minp || 0) || 0);
+      const filled = Math.max(0, Number(card.dataset.filled || 0) || 0);
+      const total = Math.max(1, Number(card.dataset.total || 1) || 1);
+      const left = Math.max(0, total - filled);
+      const note = (card.dataset.note || "").trim();
+
+      if (mTitle) mTitle.textContent = card.dataset.eventTitle || "Upcoming Event";
+      if (mDate) mDate.textContent = card.dataset.dateLabel || "";
+
+      const rows = [];
+      rows.push(
+        `<div class="ev-m-row ${fee > 0 ? "warn" : "ok"}"><span>Entry Fee</span><strong>${
+          fee > 0 ? `Rs. ${fee}/=` : "Free"
+        }</strong></div>`
+      );
+      if (minp > 0) {
+        const met = filled >= minp;
+        rows.push(
+          `<div class="ev-m-row ${met ? "ok" : ""}"><span>Minimum Players Rule</span><strong>At least ${minp} players required (${filled}/${minp} joined)</strong></div>`
+        );
+      } else {
+        rows.push(`<div class="ev-m-row"><span>Minimum Players</span><strong>No minimum required</strong></div>`);
+      }
+      rows.push(`<div class="ev-m-row"><span>Available Spots</span><strong>${left} of ${total} left</strong></div>`);
+      if (note) {
+        rows.push(`<div class="ev-m-note">${escModal(note)}</div>`);
+      }
+      if (mDetails) mDetails.innerHTML = rows.join("");
+
+      showErr("");
+      if (isReg) {
+        if (mAgreeWrap) mAgreeWrap.hidden = true;
+        if (mConfirm) {
+          mConfirm.textContent = "Withdraw registration";
+          mConfirm.className = "ev-m-confirm danger";
+          mConfirm.disabled = false;
+        }
+      } else {
+        if (mAgreeWrap) mAgreeWrap.hidden = false;
+        if (mAgree) mAgree.checked = false;
+        if (mAgreeText) {
+          if (fee > 0 && minp > 0) {
+            mAgreeText.textContent = `I agree to the Rs. ${fee}/= entry fee and understand this event runs only if at least ${minp} players register.`;
+          } else if (fee > 0) {
+            mAgreeText.textContent = `I agree to pay the Rs. ${fee}/= entry fee and register for this event.`;
+          } else if (minp > 0) {
+            mAgreeText.textContent = `I understand this event requires at least ${minp} registered players to proceed.`;
+          } else {
+            mAgreeText.textContent = "I confirm my registration for this event.";
+          }
+        }
+        if (mConfirm) {
+          mConfirm.textContent = "Confirm registration";
+          mConfirm.className = "ev-m-confirm";
+          mConfirm.disabled = false;
+        }
+      }
+
+      regModal.classList.add("open");
+      regModal.setAttribute("aria-hidden", "false");
+    }
+
+    document.querySelectorAll("[data-ev-reg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest(".ev[data-event-id]");
+        if (card) openModal(card);
+      });
     });
-    renderEventReg();
+
+    if (mClose) mClose.addEventListener("click", closeModal);
+    if (mCancel) mCancel.addEventListener("click", closeModal);
+    regModal.addEventListener("click", (e) => {
+      if (e.target === regModal && !busy) closeModal();
+    });
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && regModal.classList.contains("open") && !busy) closeModal();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    if (BH && BH.onCleanup) BH.onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+
+    if (mConfirm) {
+      mConfirm.addEventListener("click", async () => {
+        if (!activeCard || busy) return;
+        const evId = activeCard.dataset.eventId;
+        const isReg = activeCard.dataset.reg === "1";
+
+        if (!isReg && mAgree && !mAgree.checked) {
+          showErr("Please tick the confirmation box to proceed.");
+          return;
+        }
+
+        busy = true;
+        showErr("");
+        mConfirm.disabled = true;
+        mConfirm.textContent = isReg ? "Withdrawing..." : "Registering...";
+
+        try {
+          const data = await BH.apiFetch(`/api/events/${evId}/register`, {
+            method: isReg ? "DELETE" : "POST",
+          });
+          activeCard.dataset.filled = String(data.filled_spots ?? 0);
+          activeCard.dataset.total = String(data.total_spots ?? 1);
+          activeCard.dataset.reg = data.is_registered ? "1" : "0";
+          activeCard.dataset.registrants = JSON.stringify(data.registrants || []);
+          renderEventCard(activeCard);
+          closeModal();
+        } catch (err) {
+          busy = false;
+          mConfirm.disabled = false;
+          mConfirm.textContent = isReg ? "Withdraw registration" : "Confirm registration";
+          showErr(err && err.message ? err.message : "Could not update registration.");
+        }
+      });
+    }
   }
 
   /* 3. Categorized Alerts (Merging Backend Alerts + Structured Categories) */
